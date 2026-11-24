@@ -130,9 +130,22 @@ def normalize(feat: pd.DataFrame, stats: Stats) -> pd.DataFrame:
     return (feat - pd.Series(stats.mean)[cols]) / pd.Series(stats.std)[cols]
 
 
-def to_ugm3(y_norm: np.ndarray, stats: Stats) -> np.ndarray:
-    """Normalized log target → PM2.5 in µg/m³. The only inverse transform used anywhere (S8)."""
-    return np.expm1(np.asarray(y_norm) * stats.std[TARGET] + stats.mean[TARGET])
+def to_ugm3(y_norm: np.ndarray, stats: Stats, smear=1.0) -> np.ndarray:
+    """Normalized log target → PM2.5 in µg/m³. The only inverse transform used anywhere (S8).
+
+    smear: Duan's smearing factor(s) from `smearing_factor` (scalar or one per horizon). Converting a
+    log-space mean back with expm1 under-predicts; multiplying exp(·) by mean(exp(residual)) corrects
+    that. Chosen 24/11/2026 from exp_bias.py (val). 1.0 = no correction.
+    """
+    z = np.asarray(y_norm) * stats.std[TARGET] + stats.mean[TARGET]
+    smear = np.asarray(smear)
+    return smear * np.expm1(z) + (smear - 1)  # = exp(z) * smear - 1, precise near 0
+
+
+def smearing_factor(pred_norm: np.ndarray, y_norm: np.ndarray, stats: Stats) -> np.ndarray:
+    """mean(exp(log residual)) per horizon column, from TRAIN predictions only (S2)."""
+    resid = (np.asarray(y_norm) - np.asarray(pred_norm).reshape(np.shape(y_norm))) * stats.std[TARGET]
+    return np.exp(resid).mean(axis=0)
 
 
 # ---------------------------------------------------------------- windows (S1, S3, S4, S5)

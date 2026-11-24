@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from baselines import score
-from data import Windows, to_ugm3
+from data import Windows, smearing_factor, to_ugm3
 
 RESULTS = Path(__file__).parent / "results"
 
@@ -46,9 +46,19 @@ def fit(build_fn: Callable[[], keras.Model], ds: dict, seed: int,
     return model, hist
 
 
-def predict_ugm3(model: keras.Model, w: Windows, stats, inputs_fn: Callable = default_inputs) -> np.ndarray:
-    pred = model.predict(inputs_fn(w), batch_size=512, verbose=0)
-    return to_ugm3(np.asarray(pred).reshape(len(w.y), -1), stats)
+def predict_norm(model: keras.Model, w: Windows, inputs_fn: Callable = default_inputs) -> np.ndarray:
+    """Model output in normalized log space, shape (N, H)."""
+    return np.asarray(model.predict(inputs_fn(w), batch_size=512, verbose=0)).reshape(len(w.y), -1)
+
+
+def train_smearing(model: keras.Model, ds: dict, inputs_fn: Callable = default_inputs) -> np.ndarray:
+    """Smearing factor per horizon from train predictions (applied to every split's predictions)."""
+    return smearing_factor(predict_norm(model, ds["train"], inputs_fn), ds["train"].y, ds["stats"])
+
+
+def predict_ugm3(model: keras.Model, w: Windows, stats, inputs_fn: Callable = default_inputs,
+                 smear=1.0) -> np.ndarray:
+    return to_ugm3(predict_norm(model, w, inputs_fn), stats, smear)
 
 
 def run_seeds(name: str, build_fn: Callable[[], keras.Model], ds: dict, task: str, seeds=(0, 1, 2),
@@ -58,8 +68,9 @@ def run_seeds(name: str, build_fn: Callable[[], keras.Model], ds: dict, task: st
     rows = []
     for seed in seeds:
         model, hist = fit(build_fn, ds, seed, inputs_fn)
+        smear = train_smearing(model, ds, inputs_fn)
         for split in splits:
-            pred = predict_ugm3(model, ds[split], ds["stats"], inputs_fn)
+            pred = predict_ugm3(model, ds[split], ds["stats"], inputs_fn, smear)
             for r in score(task, name, split, ds[split], pred):
                 rows.append({**r, "seed": seed, "config": config, "epochs": len(hist.history["loss"])})
     table = pd.DataFrame(rows)

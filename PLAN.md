@@ -20,7 +20,7 @@ Status: ✅ done · ⬜ todo · ❓ waiting on someone else.
 |---|---|---|---|---|---|
 | A1 | Send 8.2 questions 1–3 to the teacher: own Open-Meteo data OK? 3 h step OK? Task 2 = t+1..t+5 or t..t+4? | Lam | 1 | Answers written into the decision log below | ⬜ |
 | A2 | Ask the teacher: does each pair keep the full scope of its tasks (all of E1–E5)? | Lam | 1 | Answer logged | ⬜ |
-| A3 | `git init`, GitHub repo shared with the whole group of 4, `.gitignore` (keep `data/hanoi_3h.csv` and `meta.json`, ignore `data/raw/`) | Lam | 1 | Partner can clone and run `python download_data.py` | ⬜ |
+| A3 | `git init`, GitHub repo shared with the whole group of 4, `.gitignore` (keep `data/hanoi_3h.csv` and `meta.json`, ignore `data/raw/`) | Lam | 1 | Partner can clone and run `python download_data.py` | ✅ repo created; Lam adds collaborators |
 | A4 | `requirements.txt` pinned to the versions on Colab (local TF is a pre-release, 2.22.0-rc0, don't pin that) | Lam | 1 | `pip install -r requirements.txt` works in a fresh Colab | ⬜ |
 | A5 | Agree with the Task 3 pair: we own `metrics.py`; one shared Gradio `app.py`; one shared report template | Lam | 1 | Agreed in the group chat | ⬜ |
 | A6 | Correct the proposal: (a) 3.2 says persistence is the hardest baseline, but at 6 h linear regression beats both naive baselines, and "same time yesterday" beats persistence on test (not on val); (b) CAMS and ERA5 use different grid cells; (c) section 7 split | Lam | 1 | Revised text ready for the report | ⬜ |
@@ -146,6 +146,8 @@ run_seeds(build_fn, seeds=(0, 1, 2)) -> pd.DataFrame
 | 24/11 | Pipeline: `data.py` + `test_data.py` (9 checks, S1–S10). PM2.5 *input* channel uses the same log1p transform as the target, so the Task 2 decoder feeds back values on the encoder's scale. Windows: Task 1 7,031/2,182/3,166, Task 2 7,028/2,179/3,163 (train/val/test) | `python test_data.py` |
 | 24/11 | Baselines (test, 6 h): persistence MAE 21.5, same time yesterday 19.2, linear regression 15.1 (NSE 0.47). Linear regression is the baseline to beat | `results/baselines.csv` |
 | 24/11 | Harness: same seed → identical predictions (max diff 0.0). Smoke LSTM (64 units, 1 seed) on val, 6 h: MAE 17.2, NSE 0.34, R² 0.50, worse than linear on MAE/NSE. **Both under-predict on val**: bias −5.2 (linear), −11.5 (LSTM); −31 / −45 when obs > 75 µg/m³ | `train.py` + one-off bias check |
+| 24/11 | **Bias fix (val, Task 1, LSTM 64 × 3 seeds):** smearing MAE 16.76 → 15.94, NSE 0.37 → 0.43, R² 0.51 unchanged; window level MAE 16.21, NSE 0.44, R² 0.46, bias −10.9 → −2.7; both together: bias +0.6 but MAE 16.59. **Adopted: smearing for all log-space models** (`data.to_ugm3(…, smear)`, FEATURE_RULES F12). Untuned LSTMs still trail linear regression on val (MAE 15.94 vs 15.66) | `exp_bias.py`, `results/bias_fixes.csv` |
+| 24/11 | Repo: private GitHub `Malnoad/pm25-hanoi-forecasting`, branch `data-pipeline` (no `main` yet) | `git log` |
 | 24/11 | EDA: strong daily cycle (evening peak), weak seasonal and weekly cycles; ACF rises again at lag 8 (24 h); `dust` zero in 80 % of steps; `pm10` ρ = 0.99 with `pm2_5`; val/test levels higher than train (level shift, not season mix) | `eda.ipynb` §7 |
 
 ## Open questions
@@ -154,4 +156,4 @@ run_seeds(build_fn, seeds=(0, 1, 2)) -> pd.DataFrame
 - D2: which UTC hours are original CAMS records.
 - Log-transform the other skewed pollutants (pm10, CO) too? Default: no, only the target; revisit if training is unstable.
 - Drop `dust` (near-empty) and `pm10` (duplicate of PM2.5)? Default: keep the proposal's 23 features; test dropping them in E3.
-- **Under-prediction on val/test (decision for Lam before T1):** likely causes are (1) the 2025–26 level shift above train and (2) log-space MSE, which predicts a geometric-mean-like value that `expm1` turns into an underestimate. Options: per-window normalization (F6), a train-fitted bias correction, raw-scale loss (F1 ablation), or keep it and report it.
+- ~~Under-prediction on val/test~~ → decided 24/11 (Lam: test two fixes on val, keep what helps). See the decision log: smearing adopted, window level kept as an option. **Still open:** high episodes stay under-predicted by 25–39 µg/m³ with any fix. Report it, and look at it again in the T1.7 error analysis.

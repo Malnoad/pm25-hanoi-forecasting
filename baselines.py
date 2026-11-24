@@ -5,7 +5,8 @@ Each baseline maps a Windows object to predictions in µg/m³, shape (N, H):
   same_time_yesterday(w) PM2.5(t + h) = PM2.5(t + h − 8)
   LinearBaseline        least squares on the flattened window (L × F numbers) → normalized log target.
                         One output column per horizon = one independent linear model per step
-                        (least squares fits each output column separately).
+                        (least squares fits each output column separately). Smearing-corrected
+                        like every model trained in log space (see data.to_ugm3).
 Writes results/baselines.csv with per-step and pooled metrics for val and test.
 """
 
@@ -15,8 +16,8 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LinearRegression
 
-from data import Stats, Windows, load_dataset, to_ugm3
-from metrics import all_metrics, per_step_metrics, pooled_metrics
+from data import Stats, Windows, load_dataset, smearing_factor, to_ugm3
+from metrics import per_step_metrics, pooled_metrics
 
 RESULTS = Path(__file__).parent / "results"
 
@@ -32,12 +33,13 @@ def same_time_yesterday(w: Windows, stats: Stats) -> np.ndarray:
 class LinearBaseline:
     """Linear regression on the flattened input window (chapter 2.1 model, closed-form fit)."""
 
-    def fit(self, w: Windows) -> "LinearBaseline":
+    def fit(self, w: Windows, stats: Stats) -> "LinearBaseline":
         self.model = LinearRegression().fit(w.X.reshape(len(w.X), -1), w.y)
+        self.smear = smearing_factor(self.model.predict(w.X.reshape(len(w.X), -1)), w.y, stats)
         return self
 
     def predict(self, w: Windows, stats: Stats) -> np.ndarray:
-        return to_ugm3(self.model.predict(w.X.reshape(len(w.X), -1)), stats)
+        return to_ugm3(self.model.predict(w.X.reshape(len(w.X), -1)), stats, self.smear)
 
 
 def score(task: str, model: str, split: str, w: Windows, pred: np.ndarray) -> list[dict]:
@@ -54,7 +56,7 @@ def run() -> pd.DataFrame:
     rows = []
     for task, horizons in [("task1", (2,)), ("task2", tuple(range(1, 6)))]:
         ds = load_dataset(lookback=16, horizons=horizons)
-        lin = LinearBaseline().fit(ds["train"])
+        lin = LinearBaseline().fit(ds["train"], ds["stats"])
         for split in ("val", "test"):
             w = ds[split]
             for name, pred in [("persistence", persistence(w, ds["stats"])),

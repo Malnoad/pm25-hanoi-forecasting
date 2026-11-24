@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from data import (FEATURES, SPLITS, STEP, TARGET, Stats, add_features, calendar_features, clean, fit_stats,
-                  load_raw, make_windows, normalize, to_ugm3)
+                  load_raw, make_windows, normalize, smearing_factor, to_ugm3)
 
 raw = load_raw()
 df = clean(raw)
@@ -105,6 +105,10 @@ def check_inverse_and_wind():
     probe["wind_direction_10m"] = [360.0, 90.0]  # from north, from east
     uv = add_features(probe)[["wind_u", "wind_v"]].to_numpy()
     assert np.allclose(uv, [[0, -10], [-10, 0]], atol=1e-9)
+    # smearing: perfect predictions → factor 1 → same as no correction
+    y = task2["train"].y
+    assert np.allclose(smearing_factor(y, y, stats), 1.0)
+    assert np.allclose(to_ugm3(y, stats, smearing_factor(y, y, stats)), to_ugm3(y, stats))
 
 def check_stats_round_trip(tmp=Path("data") / "_stats_test.json"):
     """S10: the demo reuses the exact saved stats."""
