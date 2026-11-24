@@ -1,0 +1,92 @@
+"""Shared training harness for Task 1 + 2 (proposal 3.4): one place for the optimizer, early stopping,
+seeds and scoring, so every model is trained and compared the same way.
+
+    from train import fit, run_seeds
+    model, hist = fit(build_lstm, ds, seed=0)                       # one run
+    table = run_seeds("lstm", build_lstm, ds, task="task1")         # 3 seeds → per-run metrics
+
+`build_fn()` returns an uncompiled keras.Model. `inputs_fn(windows)` returns what the model takes
+(default: windows.X); Task 2 models pass their own (e.g. X + time_future + teacher-forcing inputs).
+"""
+
+from pathlib import Path
+from typing import Callable
+
+import keras
+import numpy as np
+import pandas as pd
+
+from baselines import score
+from data import Windows, to_ugm3
+
+RESULTS = Path(__file__).parent / "results"
+
+# proposal 3.4: Adam 1e-3, batch 64, ≤ 100 epochs, early stop after 10 epochs without val improvement
+LR, BATCH, EPOCHS, PATIENCE = 1e-3, 64, 100, 10
+
+
+def default_inputs(w: Windows):
+    return w.X
+
+
+def fit(build_fn: Callable[[], keras.Model], ds: dict, seed: int,
+        inputs_fn: Callable = default_inputs, epochs: int = EPOCHS, verbose: int = 0):
+    """Train on ds["train"], early-stop on ds["val"] (never test, S9). Returns (model, history)."""
+    keras.utils.set_random_seed(seed)  # python, numpy and backend seeds
+    model = build_fn()
+    model.compile(optimizer=keras.optimizers.Adam(LR), loss="mse")
+    hist = model.fit(
+        inputs_fn(ds["train"]), ds["train"].y,
+        validation_data=(inputs_fn(ds["val"]), ds["val"].y),
+        epochs=epochs, batch_size=BATCH, shuffle=True,  # shuffles windows inside train only
+        callbacks=[keras.callbacks.EarlyStopping(monitor="val_loss", patience=PATIENCE,
+                                                 restore_best_weights=True)],
+        verbose=verbose,
+    )
+    return model, hist
+
+
+def predict_ugm3(model: keras.Model, w: Windows, stats, inputs_fn: Callable = default_inputs) -> np.ndarray:
+    pred = model.predict(inputs_fn(w), batch_size=512, verbose=0)
+    return to_ugm3(np.asarray(pred).reshape(len(w.y), -1), stats)
+
+
+def run_seeds(name: str, build_fn: Callable[[], keras.Model], ds: dict, task: str, seeds=(0, 1, 2),
+              inputs_fn: Callable = default_inputs, config: str = "", splits=("val", "test"),
+              save_as: str | None = None) -> pd.DataFrame:
+    """Train once per seed; score val and test in µg/m³. Appends to results/<save_as>.csv if given."""
+    rows = []
+    for seed in seeds:
+        model, hist = fit(build_fn, ds, seed, inputs_fn)
+        for split in splits:
+            pred = predict_ugm3(model, ds[split], ds["stats"], inputs_fn)
+            for r in score(task, name, split, ds[split], pred):
+                rows.append({**r, "seed": seed, "config": config, "epochs": len(hist.history["loss"])})
+    table = pd.DataFrame(rows)
+    if save_as:
+        RESULTS.mkdir(exist_ok=True)
+        path = RESULTS / f"{save_as}.csv"
+        table.to_csv(path, mode="a", header=not path.exists(), index=False)
+    return table
+
+
+def summarize(table: pd.DataFrame) -> pd.DataFrame:
+    """Mean ± std over seeds for each model / split / step."""
+    g = table.groupby(["task", "model", "config", "split", "step"], sort=False)[["R2", "NSE", "MAE", "RMSE"]]
+    mean, std = g.mean(), g.std()
+    return mean.round(3).astype(str) + " ± " + std.round(3).astype(str)
+
+
+if __name__ == "__main__":
+    # smoke test: one small LSTM for Task 1, one seed, few epochs
+    from data import load_dataset
+
+    ds = load_dataset(horizons=(2,))
+
+    def build_lstm():
+        inp = keras.Input(shape=ds["train"].X.shape[1:])
+        h = keras.layers.LSTM(64)(inp)
+        return keras.Model(inp, keras.layers.Dense(1)(keras.layers.Dropout(0.2)(h)))
+
+    t = run_seeds("lstm_smoke", build_lstm, ds, task="task1", seeds=(0,), splits=("val",))
+    print(t[["model", "split", "step", "R2", "NSE", "MAE", "RMSE", "epochs"]].round(3).to_string(index=False))

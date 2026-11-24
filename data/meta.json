@@ -1,0 +1,56 @@
+{
+  "downloaded_at": "2026-11-24T04:15:35+00:00",
+  "requested_point": {
+    "latitude": 21.03,
+    "longitude": 105.85
+  },
+  "period": {
+    "start": "2022-08-04",
+    "end": "2026-10-31"
+  },
+  "cams_global": {
+    "url": "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=21.03&longitude=105.85&start_date=2022-08-04&end_date=2026-10-31&timezone=GMT&hourly=pm2_5%2Cpm10%2Ccarbon_monoxide%2Cnitrogen_dioxide%2Csulphur_dioxide%2Cozone%2Cdust%2Caerosol_optical_depth&domains=cams_global",
+    "latitude": 21.0,
+    "longitude": 105.899994,
+    "generationtime_ms": 37.94145584106445,
+    "utc_offset_seconds": 0,
+    "timezone": "GMT",
+    "timezone_abbreviation": "GMT",
+    "elevation": 24.0,
+    "units": {
+      "time": "iso8601",
+      "pm2_5": "μg/m³",
+      "pm10": "μg/m³",
+      "carbon_monoxide": "μg/m³",
+      "nitrogen_dioxide": "μg/m³",
+      "sulphur_dioxide": "μg/m³",
+      "ozone": "μg/m³",
+      "dust": "μg/m³",
+      "aerosol_optical_depth": ""
+    }
+  },
+  "era5": {
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=21.03&longitude=105.85&start_date=2022-08-03&end_date=2026-10-31&timezone=GMT&hourly=temperature_2m%2Cdew_point_2m%2Crelative_humidity_2m%2Ccloud_cover%2Cprecipitation%2Csurface_pressure%2Cwind_speed_10m%2Cwind_direction_10m%2Cshortwave_radiation&models=era5",
+    "latitude": 21.0,
+    "longitude": 105.75,
+    "generationtime_ms": 15.436172485351562,
+    "utc_offset_seconds": 0,
+    "timezone": "GMT",
+    "timezone_abbreviation": "GMT",
+    "elevation": 24.0,
+    "units": {
+      "time": "iso8601",
+      "temperature_2m": "°C",
+      "dew_point_2m": "°C",
+      "relative_humidity_2m": "%",
+      "cloud_cover": "%",
+      "precipitation": "mm",
+      "surface_pressure": "hPa",
+      "wind_speed_10m": "km/h",
+      "wind_direction_10m": "°",
+      "shortwave_radiation": "W/m²"
+    }
+  },
+  "attribution": "Air quality: CAMS Global (Copernicus) via Open-Meteo. Weather: ERA5 via Open-Meteo.",
+  "rows_3h": 12400
+}

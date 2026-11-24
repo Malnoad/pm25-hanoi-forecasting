@@ -1,0 +1,121 @@
+"""Checks that data.py follows the strict rules in FEATURE_RULES.md.  Run: python test_data.py"""
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from data import (FEATURES, SPLITS, STEP, TARGET, Stats, add_features, calendar_features, clean, fit_stats,
+                  load_raw, make_windows, normalize, to_ugm3)
+
+raw = load_raw()
+df = clean(raw)
+feat = add_features(df)
+stats = fit_stats(feat)
+norm = normalize(feat, stats)
+task1 = {s: make_windows(norm, df[TARGET], s, 16, (2,)) for s in SPLITS}
+task2 = {s: make_windows(norm, df[TARGET], s, 16, range(1, 6)) for s in SPLITS}
+utc = lambda s: pd.Timestamp(s, tz="UTC")
+
+
+def check_proposal_example():
+    """S3: proposal 3.1 example. Origin 13:00 10/1 Hanoi (= 06:00 UTC) in the test period."""
+    w2, w1 = task2["test"], task1["test"]
+    o = utc("2026-01-10 06:00")
+    i = w2.origin.get_loc(o)
+    first_input = utc("2026-01-08 09:00")  # 16:00 8/1 Hanoi
+    expected_X = norm.loc[first_input:o, FEATURES].to_numpy(np.float32)
+    assert expected_X.shape == (16, 23) and np.allclose(w2.X[i], expected_X)
+    # Task 2 labels: 16, 19, 22 h on 10/1 and 01, 04 h on 11/1 Hanoi time
+    targets = [utc("2026-01-10 09:00") + k * STEP for k in range(5)]
+    assert np.allclose(w2.y_ugm3[i], df.loc[targets, TARGET])
+    # Task 1 label: 19 h on 10/1 Hanoi
+    assert np.isclose(w1.y_ugm3[w1.origin.get_loc(o), 0], df.loc[utc("2026-01-10 12:00"), TARGET])
+
+
+def check_no_future_leak():
+    """S2 + S3: corrupting everything after an origin changes neither that window nor the stats."""
+    o = utc("2026-01-10 06:00")
+    bad = df.copy()
+    bad.loc[bad.index > o, [c for c in bad.columns if c != "wind_direction_10m"]] *= 1000
+    bad_feat = add_features(bad)
+    bad_stats = fit_stats(bad_feat)
+    assert bad_stats.mean == stats.mean and bad_stats.std == stats.std
+    w_bad = make_windows(normalize(bad_feat, bad_stats), bad[TARGET], "test", 16, range(1, 6))
+    w = task2["test"]
+    i, j = w.origin.get_loc(o), w_bad.origin.get_loc(o)
+    assert np.array_equal(w.X[i], w_bad.X[j]) and w.pm_now[i] == w_bad.pm_now[j]
+    assert np.array_equal(w.lag_day[i], w_bad.lag_day[j])
+
+
+def check_stats_from_train_only():
+    """S2: stats equal a recomputation on train rows only."""
+    train_rows = feat[feat.index <= SPLITS["train"][1]]
+    assert np.allclose(pd.Series(stats.mean)[FEATURES], train_rows.mean()[FEATURES])
+    assert np.allclose(pd.Series(stats.std)[FEATURES], train_rows.std()[FEATURES])
+
+
+def check_time_split():
+    """S1: origins and targets stay in their split; splits are ordered in time."""
+    for windows in (task1, task2):
+        for s, (a, b) in SPLITS.items():
+            w = windows[s]
+            last_target = w.origin + max(w.horizons) * STEP
+            assert (w.origin >= a).all() and (last_target <= b).all(), s
+        assert windows["train"].origin.max() < windows["val"].origin.min()
+        assert windows["val"].origin.max() < windows["test"].origin.min()
+
+
+def check_decoder_inputs_are_calendar_only():
+    """S4: time_future is exactly the calendar features of the target stamps."""
+    w = task2["val"]
+    for k, h in enumerate(w.horizons):
+        assert np.allclose(w.time_future[:, k], calendar_features(w.origin + h * STEP))
+
+
+def check_lag_rule():
+    """S5: a day lag (8 steps) is refused when a horizon reaches 8 steps."""
+    try:
+        make_windows(norm, df[TARGET], "train", 16, range(1, 9))
+    except AssertionError:
+        return
+    raise AssertionError("horizon 8 should be rejected")
+
+
+def check_gap_filling():
+    """S6: gaps ≤ 2 steps are forward-filled; longer gaps stay NaN and no window touches them."""
+    holed = raw.drop(raw.index[100:102]).drop(raw.index[200:203])
+    c = clean(holed)
+    assert np.allclose(c.iloc[100:102][TARGET], raw.iloc[99][TARGET])   # 2-step gap filled from the past
+    assert c.iloc[200:202][TARGET].notna().all() and np.isnan(c.iloc[202][TARGET])  # 3rd step stays NaN
+    nan_time = c.index[202]
+    f = add_features(c)
+    w = make_windows(normalize(f, fit_stats(f)), c[TARGET], "train", 16, (2,))
+    used_inputs = (w.origin - 15 * STEP <= nan_time) & (nan_time <= w.origin)
+    used_target = (w.origin + 2 * STEP == nan_time) | (w.origin + (2 - 8) * STEP == nan_time)
+    assert not (used_inputs | used_target).any()
+    assert not np.isnan(w.X).any()
+
+
+def check_inverse_and_wind():
+    """S8: to_ugm3 inverts the target transform. Wind vector uses the 'from' convention."""
+    assert np.allclose(to_ugm3(norm[TARGET].to_numpy(), stats), df[TARGET].to_numpy(), rtol=1e-6)
+    probe = df.iloc[:2].copy()
+    probe["wind_speed_10m"] = 10.0
+    probe["wind_direction_10m"] = [360.0, 90.0]  # from north, from east
+    uv = add_features(probe)[["wind_u", "wind_v"]].to_numpy()
+    assert np.allclose(uv, [[0, -10], [-10, 0]], atol=1e-9)
+
+def check_stats_round_trip(tmp=Path("data") / "_stats_test.json"):
+    """S10: the demo reuses the exact saved stats."""
+    stats.save(tmp)
+    loaded = Stats.load(tmp)
+    tmp.unlink()
+    assert loaded.mean == stats.mean and loaded.std == stats.std
+
+
+for check in [check_proposal_example, check_no_future_leak, check_stats_from_train_only, check_time_split,
+              check_decoder_inputs_are_calendar_only, check_lag_rule, check_gap_filling, check_inverse_and_wind, check_stats_round_trip]:
+    check()
+    print("ok ", check.__name__)
+print("data OK")
