@@ -21,16 +21,16 @@ Status: ✅ done · ⬜ todo · ❓ waiting on someone else.
 | A1 | Send 8.2 questions 1–3 to the teacher: own Open-Meteo data OK? 3 h step OK? Task 2 = t+1..t+5 or t..t+4? | Lam | 1 | Answers written into the decision log below | ⬜ |
 | A2 | Ask the teacher: does each pair keep the full scope of its tasks (all of E1–E5)? | Lam | 1 | Answer logged | ⬜ |
 | A3 | `git init`, GitHub repo shared with the whole group of 4, `.gitignore` (keep `data/hanoi_3h.csv` and `meta.json`, ignore `data/raw/`) | Lam | 1 | Partner can clone and run `python download_data.py` | ✅ repo created; Lam adds collaborators |
-| A4 | `requirements.txt` pinned to the versions on Colab (local TF is a pre-release, 2.22.0-rc0, don't pin that) | Lam | 1 | `pip install -r requirements.txt` works in a fresh Colab | ⬜ |
+| A4 | `requirements.txt` pinned to the versions on Colab (local TF is a pre-release, 2.22.0-rc0, don't pin that) | Lam | 1 | `pip install -r requirements.txt` works in a fresh Colab | ⬜ unpinned file written; pin after a Colab run |
 | A5 | Agree with the Task 3 pair: we own `metrics.py`; one shared Gradio `app.py`; one shared report template | Lam | 1 | Agreed in the group chat | ⬜ |
-| A6 | Correct the proposal: (a) 3.2 says persistence is the hardest baseline, but at 6 h linear regression beats both naive baselines, and "same time yesterday" beats persistence on test (not on val); (b) CAMS and ERA5 use different grid cells; (c) section 7 split | Lam | 1 | Revised text ready for the report | ⬜ |
+| A6 | Correct the proposal: (0) section 2.1's reason for 3 h steps (interpolated hours would leak) is not supported, see D2; (a) 3.2 says persistence is the hardest baseline, but at 6 h linear regression beats both naive baselines, and "same time yesterday" beats persistence on test (not on val); (b) CAMS and ERA5 use different grid cells; (c) section 7 split | Lam | 1 | Revised text ready for the report | ⬜ |
 
 ## D. Data (P1)
 
 | ID | Task | Depends | Done when | Status |
 |---|---|---|---|---|
 | D1 | `download_data.py`: CAMS + ERA5 → `data/hanoi_3h.csv`, `data/meta.json` | – | 12,400 rows, 0 missing stamps, 0 NaN | ✅ |
-| D2 | Find which UTC hours are original CAMS records. EDA §6: off-stamp hours are NOT interpolations (mean gap 2.7 µg/m³, 4.6 % match). Still to find: the source of the hourly values (a 1 h step would give 3× the data) | D1 | Written conclusion with evidence, or marked "unverified" in the report | ⬜ (in progress) |
+| D2 | Find which UTC hours are original CAMS records. **Conclusion:** all hours look genuine: Open-Meteo's source code treats `cams_global` as hourly (`dtSeconds = 3600` in `Sources/App/Cams/CamsDomain.swift`; the downloader fetches every forecast hour 0–120 from ECMWF's `CAMS_GLOBAL` feed), and only 4–6 % of off-stamp hours match a linear fill in every year 2022–2026. The proposal's leakage argument for 3 h steps (2.1) is wrong; keeping 3 h is still valid. Decision for Lam: keep 3 h (default) or move to 1 h | D1 | Written conclusion with evidence | ✅ |
 | D3 | `data.py` features: sin/cos of hour, day of week, day of year (6); wind speed + direction → u, v (drop speed and direction); 8 pollution + 9 weather + 6 time = **23 features** | D1 | `features(df).shape[1] == 23` | ✅ |
 | D4 | Target transform `log1p(pm2_5)` and its inverse | D3 | Round trip gives back µg/m³ | ✅ |
 | D5 | Time split: train ≤ 12/2024, val 01–09/2025, test 10/2025–10/2026. A window belongs to the split of its origin t; drop windows whose targets cross into the next split | D3 | Sizes ≈ 7,048 / 2,184 / 3,168 steps | ✅ |

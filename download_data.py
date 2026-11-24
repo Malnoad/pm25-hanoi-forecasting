@@ -7,8 +7,9 @@ Writes:
   data/hanoi_3h.csv          one row per 3-hour UTC stamp (00, 03, ..., 21), the modelling dataset
   data/meta.json             download date, request URLs, grid cells the API snapped to
 
-Why 3 hours: Open-Meteo documents CAMS Global as 3-hourly. The hourly values it returns between
-the 3-hour stamps are filled in by an unknown method, so we keep only the 3-hour stamps.
+Why 3 hours: the proposal's choice (6 h / 15 h horizons, CAMS Global listed as "3-Hourly" in the
+Open-Meteo docs). Note: Open-Meteo's source code stores CAMS Global hourly, and the in-between hours
+are not interpolations, so they look like genuine model output (see DATA_DICTIONARY.md, caveat 3).
 Weather is taken at the same stamps; precipitation is summed over the 3 hours ending at each stamp
 (Open-Meteo precipitation at hour h is the sum over the preceding hour, so we sum h-2, h-1, h).
 """

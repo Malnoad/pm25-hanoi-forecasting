@@ -119,9 +119,11 @@ Input count: 8 pollution + 9 weather (with u, v replacing speed and direction) +
 1. PM2.5 is **CAMS model output for a ~45 km cell**, not a station measurement. Its seasonal cycle
    is weak (see the EDA).
 2. The air-quality and weather cells differ: 105.9° E vs 105.75° E.
-3. Open-Meteo documents CAMS Global as 3-hourly, but the API returns hourly values that are not a
-   simple interpolation of the 3-hour stamps. Their origin is **unverified**; we keep only the
-   3-hour stamps (PLAN item D2).
+3. Open-Meteo's docs table lists CAMS Global as "3-Hourly", but the API returns hourly values.
+   Evidence that they are genuine CAMS output, not interpolation: Open-Meteo's source code treats `cams_global` as hourly (`dtSeconds = 3600` in `Sources/App/Cams/CamsDomain.swift`; the downloader fetches every forecast hour 0–120 from ECMWF's `CAMS_GLOBAL` feed), and only 4–6 % of off-stamp hours match a linear fill in every year 2022–2026. The docs table
+   looks outdated (unverified for how 2022 data were first stored). We still keep only the 3-hour
+   stamps, as the proposal does; they are a subset of real data, so this is valid but no longer
+   needed to avoid leakage.
 4. `shortwave_radiation` at a stamp is the mean over the **1 hour** before it, not the 3 hours. A 3 h
    mean would match how precipitation is handled; this is optional and not done.
 5. Validation and test PM2.5 levels are higher than train (mean 53.5 / 48.7 vs 41.6 µg/m³).
