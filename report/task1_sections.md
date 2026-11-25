@@ -3,6 +3,7 @@
 > Bản nháp cho báo cáo cuối. Mọi con số lấy từ file trong repo (xem mục "Nguồn số liệu" ở cuối).
 > Kết quả E1–E3 đã điền (cập nhật 25/11/2026: 21 đặc trưng, mô hình chính GRU + Attention). Còn
 > trống: `{{TEN_P2}}`. Số viết theo kiểu Việt Nam: dấu chấm ngăn hàng nghìn, dấu phẩy thập phân.
+> Ở tiêu đề bảng: ↑ là càng cao càng tốt, ↓ là càng thấp càng tốt.
 
 ---
 
@@ -173,7 +174,7 @@ Mô hình sâu chỉ có giá trị nếu thắng rõ các cách dự báo đơn
 Hai mốc đầu trả về đúng giá trị PM2.5 đã quan sát nên không cần hiệu chỉnh. Kết quả Task 1
 (t + 2 = 6 giờ; hồi quy tuyến tính trên 21 đặc trưng, bản 23 đặc trưng ở bảng E3):
 
-| Mô hình | Tập | R² | NSE | MAE (µg/m³) | RMSE (µg/m³) |
+| Mô hình | Tập | R² ↑ | NSE ↑ | MAE (µg/m³) ↓ | RMSE (µg/m³) ↓ |
 |---|---|---|---|---|---|
 | Persistence | Validation | 0,30 | 0,10 | 21,03 | 30,37 |
 | Cùng giờ hôm trước | Validation | 0,28 | 0,06 | 21,57 | 31,04 |
@@ -271,7 +272,7 @@ log-PM2.5 của từng cửa sổ khỏi kênh PM2.5 và đích rồi cộng l�
 23 đặc trưng, trung bình 3 seed (thí nghiệm này chạy trước E1–E3); bias = trung bình (dự báo − thực
 tế), µg/m³:
 
-| Cách sửa | Mô hình | Hệ số $\hat s$ | R² | NSE | MAE | RMSE | Bias | Bias khi thực tế > 75 |
+| Cách sửa | Mô hình | Hệ số $\hat s$ | R² ↑ | NSE ↑ | MAE ↓ | RMSE ↓ | Bias (gần 0 là tốt) | Bias khi thực tế > 75 (gần 0 là tốt) |
 |---|---|---|---|---|---|---|---|---|
 | Không sửa | Tuyến tính | 1,00 | 0,48 | 0,45 | 15,75 | 23,78 | −5,17 | −30,99 |
 | Smearing | Tuyến tính | 1,05 | 0,48 | 0,46 | 15,66 | 23,49 | −2,55 | −26,94 |
@@ -306,10 +307,10 @@ $$\text{MAE} = \frac{1}{n} \sum_{i=1}^{n} |o_i - p_i|, \qquad \text{RMSE} = \sqr
 
 | Chỉ số | Khoảng giá trị | Đọc thế nào |
 |---|---|---|
-| R² | 0 đến 1 | Dự báo lên xuống cùng nhịp với thực tế đến đâu. Không bắt được sai lệch hệ thống |
-| NSE | âm vô cùng đến 1 | So với cách luôn đoán bằng trung bình: 1 là hoàn hảo, 0 là ngang đoán trung bình, âm là tệ hơn |
-| MAE | từ 0, µg/m³ | Trung bình mỗi lần dự báo sai bao nhiêu |
-| RMSE | từ MAE trở lên, µg/m³ | Phạt nặng sai số lớn, quan trọng ở đợt ô nhiễm cao |
+| R² ↑ | 0 đến 1 | Dự báo lên xuống cùng nhịp với thực tế đến đâu. Không bắt được sai lệch hệ thống |
+| NSE ↑ | âm vô cùng đến 1 | So với cách luôn đoán bằng trung bình: 1 là hoàn hảo, 0 là ngang đoán trung bình, âm là tệ hơn |
+| MAE ↓ | từ 0, µg/m³ | Trung bình mỗi lần dự báo sai bao nhiêu |
+| RMSE ↓ | từ MAE trở lên, µg/m³ | Phạt nặng sai số lớn, quan trọng ở đợt ô nhiễm cao |
 
 **Lưu ý về scikit-learn.** Hàm `r2_score` của scikit-learn tính **NSE** (1 − SSE/SST), không phải R²
 theo slide. Nhóm tự viết R² là bình phương hệ số tương quan Pearson (`np.corrcoef`). `test_metrics.py`
@@ -333,7 +334,7 @@ Mọi bảng mô hình sâu ghi trung bình ± độ lệch chuẩn qua 3 seed. 
 
 Câu hỏi (proposal 6.4): **Cần nhìn lại bao xa?** Thêm: cần bao nhiêu unit, 1 hay 2 lớp?
 
-| Cửa sổ L | Unit | Lớp | NSE (seed 0) | MAE (seed 0) | NSE 3 seed |
+| Cửa sổ L | Unit | Lớp | NSE ↑ (seed 0) | MAE ↓ (seed 0) | NSE ↑ 3 seed |
 |---|---|---|---|---|---|
 | **16** | **128** | **1** | **0,470** | **15,54** | **0,444 ± 0,023** |
 | 8 | 128 | 2 | 0,442 | 16,04 | 0,431 ± 0,009 |
@@ -367,7 +368,7 @@ MAE tính bằng µg/m³. Cấu hình chọn: **L = 16 bước (48 giờ), 128 u
 Câu hỏi (proposal 6.4): **Mô hình sâu có thắng persistence không? Attention giúp bao nhiêu?**
 Thêm (vì hồi quy tuyến tính là mốc mạnh nhất, mục 3.2): mô hình sâu có thắng hồi quy tuyến tính không?
 
-| Mô hình | NSE val | MAE val | R² test | NSE test | MAE test | RMSE test |
+| Mô hình | NSE val ↑ | MAE val ↓ | R² test ↑ | NSE test ↑ | MAE test ↓ | RMSE test ↓ |
 |---|---|---|---|---|---|---|
 | Persistence | 0,097 | 21,03 | 0,222 | −0,058 | 21,49 | 31,82 |
 | Cùng giờ hôm trước | 0,057 | 21,57 | 0,351 | 0,186 | 19,21 | 27,91 |
@@ -402,7 +403,7 @@ chuẩn qua 3 seed.*
 Câu hỏi (proposal 6.4): **Khí tượng đóng góp bao nhiêu?** Thêm: có nên bỏ `dust` và `pm10`? Chạy trên
 mô hình chính GRU + Attention, LSTM + Attention (mô hình chính trong proposal) và hồi quy tuyến tính.
 
-| Mô hình | Bộ đặc trưng | NSE val | NSE test | MAE test | RMSE test |
+| Mô hình | Bộ đặc trưng | NSE val ↑ | NSE test ↑ | MAE test ↓ | RMSE test ↓ |
 |---|---|---|---|---|---|
 | **GRU + Attention** | 21 (mặc định) | **0,561 ± 0,014** | **0,524 ± 0,007** | **14,30 ± 0,17** | **21,34 ± 0,15** |
 | GRU + Attention | đủ 23 (proposal) | 0,510 ± 0,005 | 0,503 ± 0,012 | 14,58 ± 0,12 | 21,79 ± 0,25 |

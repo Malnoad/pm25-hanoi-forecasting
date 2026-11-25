@@ -45,12 +45,15 @@ from models_task1 import build_attention, attention_weights
 from exp_task1 import chosen_config, main_model
 
 save = saver("task1")
+ARROW = {"R2": "R² ↑", "NSE": "NSE ↑", "MAE": "MAE ↓", "RMSE": "RMSE ↓"}  # ↑ higher is better, ↓ lower is better
 e1, e2, e3 = (pd.read_csv(f"results/task1_{s}.csv") for s in ("e1", "e2", "e3"))
 cfg, main = chosen_config(), main_model()
 cfg, main
 """)
 
-md("## 1. E2: how far back, how big? (validation, LSTM + Attention, 23 features)")
+md("""## 1. E2: how far back, how big? (validation, LSTM + Attention, 23 features)
+
+Grid values are validation NSE ↑. In all tables ↑ means higher is better and ↓ lower is better.""")
 code("""
 grid = e2[e2.seed == 0].pivot_table(index=["lookback", "layers"], columns="units", values="NSE").round(3)
 grid.columns = [f"{u} units" for u in grid.columns]
@@ -60,7 +63,7 @@ grid
 code("""
 # top 3 seed-0 configs re-run with seeds 1, 2: the choice uses the 3-seed mean
 top = e2.groupby(["lookback", "units", "layers"]).filter(lambda g: g.seed.nunique() == 3)
-top.groupby(["lookback", "units", "layers"])[["NSE", "MAE", "RMSE"]].agg(["mean", "std"]).round(3)
+top.groupby(["lookback", "units", "layers"])[["NSE", "MAE", "RMSE"]].agg(["mean", "std"]).round(3).rename(columns=ARROW)
 """)
 
 md("## 2. E1: baselines vs the six recurrent models")
@@ -76,7 +79,7 @@ for split in ("val", "test"):
     print(f"--- {split} (deep models: mean ± std over 3 seeds) ---")
     t = table[table.split == split].sort_values("model").set_index("model")[["R2", "NSE", "MAE", "RMSE"]]
     t.index = [LABEL[m] for m in t.index]
-    display(t)
+    display(t.rename(columns=ARROW))
 """)
 code("""
 agg = e1[e1.split == "test"].groupby("model")[["MAE", "NSE"]].agg(["mean", "std"]).reindex(ORDER)
@@ -88,7 +91,7 @@ for ax, metric, better in zip(axes, ["MAE", "NSE"], ["lower is better", "higher 
     ax.barh(y, vals, xerr=errs, color=colors, height=0.6, error_kw=dict(ecolor=C["ink2"], lw=1, capsize=3))
     for yi, v, e in zip(y, vals, errs):  # label right of the error bar, also for negative values
         ax.text(max(v, 0) + e, yi, f"  {v:.2f}", va="center", fontsize=8, color=C["ink2"])
-    ax.set_title(f"Test {metric} ({better})", loc="left")
+    ax.set_title(f"Test {ARROW[metric]} ({better})", loc="left")
     ax.set_xlim(min(0, (vals - errs).min() * 1.25), max(vals + errs) * 1.18)  # NSE can be negative
     ax.axvline(0, color=C["ink2"], lw=0.8)
 axes[0].set_yticks(y, [LABEL[m] for m in ORDER]); axes[0].invert_yaxis()
@@ -99,10 +102,10 @@ fig.tight_layout()
 save(fig, "01_e1_test_metrics")
 """)
 
-md("## 3. E3: what do the inputs contribute? (LSTM + Attention, 3 seeds; linear regression for reference)")
+md("## 3. E3: what do the inputs contribute? (GRU + Attention and LSTM + Attention, 3 seeds; linear regression for reference)")
 code("""
 t3 = summarize(e3).reset_index()
-t3[["model", "config", "split", "R2", "NSE", "MAE", "RMSE"]].sort_values(["split", "model", "config"])
+t3[["model", "config", "split", "R2", "NSE", "MAE", "RMSE"]].sort_values(["split", "model", "config"]).rename(columns=ARROW)
 """)
 
 md("""
@@ -165,7 +168,7 @@ local = (target_time + pd.Timedelta(hours=7)).tz_localize(None)
 err = pd.DataFrame({"obs": obs, "pred": pred, "hour": local.hour, "month": local.month})
 err["abs"] = (err.pred - err.obs).abs(); err["bias"] = err.pred - err.obs
 bands = pd.cut(err.obs, [0, 25, 50, 75, 1000], labels=["≤ 25", "25–50", "50–75", "> 75"])
-err.groupby(bands, observed=True).agg(n=("obs", "size"), MAE=("abs", "mean"), bias=("bias", "mean")).round(2)
+err.groupby(bands, observed=True).agg(n=("obs", "size"), MAE=("abs", "mean"), bias=("bias", "mean")).round(2).rename(columns=ARROW)
 """)
 code("""
 order_h = [7, 10, 13, 16, 19, 22, 1, 4]
@@ -184,7 +187,7 @@ axes[2].bar(by_m.index, by_m["abs"], color=C["blue"], width=0.6)
 axes[2].set_xticks(range(1, 13)); axes[2].set_xlabel("target month"); axes[2].set_title("Error by month", loc="left")
 fig.tight_layout()
 save(fig, "04_errors")
-pd.concat({"MAE": by_h["abs"], "bias": by_h["bias"]}, axis=1).round(1).T
+pd.concat({ARROW["MAE"]: by_h["abs"], "bias": by_h["bias"]}, axis=1).round(1).T
 """)
 code("""
 # two winter weeks of the test period: observed vs predicted
