@@ -31,7 +31,11 @@ POLLUTION = ["pm2_5", "pm10", "carbon_monoxide", "nitrogen_dioxide", "sulphur_di
 WEATHER = ["temperature_2m", "dew_point_2m", "relative_humidity_2m", "cloud_cover", "precipitation",
            "surface_pressure", "shortwave_radiation", "wind_u", "wind_v"]
 TIME = ["hour_sin", "hour_cos", "dow_sin", "dow_cos", "doy_sin", "doy_cos"]
-FEATURES = POLLUTION + WEATHER + TIME  # the proposal's 23 inputs
+FEATURES_ALL = POLLUTION + WEATHER + TIME  # the proposal's 23 inputs
+# Decided 25/11/2026 from E3 (val NSE: linear 0.46 -> 0.50, LSTM+Att 0.44 -> 0.50): dust is zero in 80 % of
+# steps and pm10 has rho = 0.99 with pm2_5. Default model inputs are the remaining 21.
+DROPPED = ["dust", "pm10"]
+FEATURES = [f for f in FEATURES_ALL if f not in DROPPED]
 
 # split by forecast origin t (UTC). A window's targets must stay inside its origin's split.
 SPLITS = {
@@ -53,7 +57,7 @@ def load_raw(path: Path = DATA / "hanoi_3h.csv") -> pd.DataFrame:
 
 
 def clean(raw: pd.DataFrame) -> pd.DataFrame:
-    """Put rows on a regular 3 h grid; forward-fill gaps of ≤ 2 steps; longer gaps stay NaN (S6, S7).
+    """Put rows on a regular 3 h grid; forward-fill gaps of ≤ 2 steps; longer gaps stay fully NaN (S6, S7).
 
     Windows touching a remaining NaN are dropped later by make_windows.
     """
@@ -62,7 +66,12 @@ def clean(raw: pd.DataFrame) -> pd.DataFrame:
     grid = pd.date_range(raw.index[0], raw.index[-1], freq=STEP)
     df = raw.reindex(grid)
     df.index.name = raw.index.name
-    df = df.ffill(limit=MAX_FFILL_STEPS)  # past values only, never interpolation (S6)
+    filled = df.ffill(limit=MAX_FFILL_STEPS)  # past values only, never interpolation (S6)
+    for c in df.columns:  # proposal 3.1: a gap longer than 2 steps is not filled at all
+        na = df[c].isna()
+        gap_len = na.groupby((~na).cumsum()).transform("sum")
+        filled.loc[na & (gap_len > MAX_FFILL_STEPS), c] = np.nan
+    df = filled
 
     for c in NON_NEGATIVE:
         assert (df[c].dropna() >= 0).all(), f"negative values in {c}"
@@ -85,7 +94,7 @@ def calendar_features(times: pd.DatetimeIndex) -> np.ndarray:
 
 
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Raw columns → the 23 model columns. PM2.5 enters as log1p, the same space as the target."""
+    """Raw columns → all 23 candidate columns. PM2.5 enters as log1p, the same space as the target."""
     out = pd.DataFrame(index=df.index)
     for c in POLLUTION:
         out[c] = df[c]
@@ -97,7 +106,7 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     out["wind_u"] = -df["wind_speed_10m"] * np.sin(theta)  # + = blowing towards east
     out["wind_v"] = -df["wind_speed_10m"] * np.cos(theta)  # + = blowing towards north
     out[TIME] = calendar_features(df.index)
-    return out[FEATURES]
+    return out[FEATURES_ALL]
 
 
 # ---------------------------------------------------------------- normalization (S2)

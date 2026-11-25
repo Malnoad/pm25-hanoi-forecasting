@@ -75,7 +75,7 @@ after the stamp.
 | target | log(1 + `pm2_5`), then standardised | PM2.5 is right-skewed (skew 1.58 → −0.20 after log) |
 | all inputs | (x − mean_train) / std_train | Train statistics only, so the future never leaks into training |
 
-Input count: 8 pollution + 9 weather (with u, v replacing speed and direction) + 6 time = **23 features**.
+Candidate inputs: 8 pollution + 9 weather (with u, v replacing speed and direction) + 6 time = 23 (`data.FEATURES_ALL`). **Model default since 25/11/2026: 21** (`data.FEATURES`), without `dust` and `pm10`: decided on validation in E3 (LSTM+Att val NSE 0.44 → 0.50, linear 0.46 → 0.50).
 
 ## 4. Glossary
 

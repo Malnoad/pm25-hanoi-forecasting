@@ -7,5 +7,5 @@ scikit-learn # 1.9.0
 matplotlib   # 3.11.1
 requests     # 2.34.2
 tensorflow   # 2.22.0-rc0 (Keras 3.16 dev build)
-nbformat     # 5.11.0  (only to rebuild eda.ipynb)
-nbclient     # 0.11.0  (only to rebuild eda.ipynb)
+nbformat     # 5.11.0  (only to rebuild the notebooks in tools/)
+nbclient     # 0.11.0  (only to rebuild the notebooks in tools/)

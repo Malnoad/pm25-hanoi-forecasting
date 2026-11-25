@@ -85,7 +85,8 @@ def summarize(table: pd.DataFrame) -> pd.DataFrame:
     """Mean ± std over seeds for each model / split / step."""
     g = table.groupby(["task", "model", "config", "split", "step"], sort=False)[["R2", "NSE", "MAE", "RMSE"]]
     mean, std = g.mean(), g.std()
-    return mean.round(3).astype(str) + " ± " + std.round(3).astype(str)
+    text = mean.round(3).astype(str) + " ± " + std.round(3).astype(str)
+    return text.where(std.notna(), mean.round(3).astype(str))  # single-run rows (baselines): no ± part
 
 
 if __name__ == "__main__":

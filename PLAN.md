@@ -23,7 +23,7 @@ Status: ✅ done · ⬜ todo · ❓ waiting on someone else.
 | A3 | `git init`, GitHub repo shared with the whole group of 4, `.gitignore` (keep `data/hanoi_3h.csv` and `meta.json`, ignore `data/raw/`) | Lam | 1 | Partner can clone and run `python download_data.py` | ✅ repo created; Lam adds collaborators |
 | A4 | `requirements.txt` pinned to the versions on Colab (local TF is a pre-release, 2.22.0-rc0, don't pin that) | Lam | 1 | `pip install -r requirements.txt` works in a fresh Colab | ⬜ unpinned file written; pin after a Colab run |
 | A5 | Agree with the Task 3 pair: we own `metrics.py`; one shared Gradio `app.py`; one shared report template | Lam | 1 | Agreed in the group chat | ⬜ |
-| A6 | Correct the proposal: (0) section 2.1's reason for 3 h steps (interpolated hours would leak) is not supported, see D2; (a) 3.2 says persistence is the hardest baseline, but at 6 h linear regression beats both naive baselines, and "same time yesterday" beats persistence on test (not on val); (b) CAMS and ERA5 use different grid cells; (c) section 7 split | Lam | 1 | Revised text ready for the report | ⬜ |
+| A6 | Correct the proposal: (0) section 2.1's reason for 3 h steps (interpolated hours would leak) is not supported, see D2; (0b) the 3.3 Keras sketch (`AdditiveAttention()([query, H])`) learns only v, not W and U, so it doesn't match the 3.3 formula; `models_task1.py` adds W and U as Dense projections; (a) 3.2 says persistence is the hardest baseline, but at 6 h linear regression beats both naive baselines, and "same time yesterday" beats persistence on test (not on val); (b) CAMS and ERA5 use different grid cells; (c) section 7 split | Lam | 1 | Revised text ready for the report | ⬜ |
 
 ## D. Data (P1)
 
@@ -59,14 +59,14 @@ Status: ✅ done · ⬜ todo · ❓ waiting on someone else.
 
 | ID | Task | Depends | Done when | Status |
 |---|---|---|---|---|
-| T1.1 | Models: SimpleRNN, GRU, LSTM, 2-layer LSTM (64 units, dropout 0.2) | H1 | All 4 train | ⬜ |
-| T1.2 | LSTM + Attention (Keras `AdditiveAttention`, query = h16, concat [c, h16] → Dense). A second model outputs the attention scores | H1 | α has shape (N, 16) and sums to 1 | ⬜ |
-| T1.3 | **E2**: lookback 8/16/24 × units 32/64/128 × layers 1/2 on LSTM+Att only, 1 seed, select on val. The other variants use the chosen config | T1.2 | Best config logged | ⬜ |
-| T1.4 | **E3**: the chosen config with and without the 9 weather features, 3 seeds | T1.3 | Δ metrics with ± std | ⬜ |
-| T1.5 | **E1**: 3 baselines + 5 variants, 3 seeds, val + test | T1.1–T1.3, B4 | Results table | ⬜ |
-| T1.6 | Attention figures: mean α over the test set; α for clean vs high-pollution windows (PM2.5 > 75 µg/m³); 2–3 example windows | T1.2 | Figures in `figures/` | ⬜ |
-| T1.7 | Error analysis: MAE by hour of day, by month, and on high-pollution episodes | T1.5 | One figure + 2–3 sentences | ⬜ |
-| T1.8 | `02_task1.ipynb` runs top to bottom | all T1 | Restart & Run All works | ⬜ |
+| T1.1 | Models: SimpleRNN, GRU, LSTM, 2-layer LSTM (dropout 0.2), `models_task1.py` | H1 | All 4 train | ✅ |
+| T1.2 | LSTM + Attention (Keras `AdditiveAttention` + Dense W, U projections; query = h16, concat [c, h16] → Dense). `attention_weights()` reads α | H1 | α has shape (N, 16) and sums to 1 | ✅ |
+| T1.3 | **E2**: lookback 8/16/24 × units 32/64/128 × layers 1/2 on LSTM+Att only, 1 seed, select on val; top 3 re-run with 2 more seeds (E2c) and chosen by the 3-seed mean. The other variants use the chosen config | T1.2 | Best config logged | ✅ L = 16, 128 units, 1 layer |
+| T1.4 | **E3**: 21 (default) / all 23 / no weather, 3 seeds, on LSTM+Att and on the main model GRU+Att (+ linear) | T1.3 | Δ metrics with ± std | ✅ |
+| T1.5 | **E1**: 3 baselines + 6 variants (GRU+Att added 25/11), 21 features, 3 seeds, val + test | T1.1–T1.3, B4 | Results table | ✅ |
+| T1.6 | Attention figures: mean α over the test set; α for clean vs high-pollution windows (PM2.5 > 75 µg/m³); 2–3 example windows | T1.2 | Figures in `figures/` | ✅ `figures/task1/02`, `03` |
+| T1.7 | Error analysis: MAE by hour of day, by month, and on high-pollution episodes | T1.5 | One figure + 2–3 sentences | ✅ `figures/task1/04`, `05` |
+| T1.8 | `02_task1.ipynb` runs top to bottom | all T1 | Restart & Run All works | ✅ built and executed by `python tools/build_task1.py` (0 errors, ~2 min; needs `results/`) |
 
 ## T2. Task 2: five steps, 3–15 h ahead (P2) → experiments E4, E5
 
@@ -119,18 +119,19 @@ If late, cut in this order: T2.8 (E5) → T1.7 → E2 grid reduced to lookback o
 ## Interfaces (fixed on day 1 so P2 never waits on P1)
 
 ```python
-# data.py
-load_dataset() -> pd.DataFrame                       # data/hanoi_3h.csv + features, UTC index
-make_windows(df, lookback=16, horizons=range(1, 6), split="train", use_weather=True) -> dict
-#   X (N, L, F)  y (N, H) target log+normalized   pm_now (N,)   time_future (N, H, 6)   t_origin (N,)
-to_ugm3(y_norm) -> np.ndarray                         # inverse of normalize + log1p
+# data.py (as built)
+load_dataset(lookback=16, horizons=(2,), features=FEATURES) -> {"train"|"val"|"test": Windows, "stats": Stats}
+#   Windows: X (N, L, F)  y (N, H) normalized log1p  y_ugm3 (N, H)  pm_now (N,)  lag_day (N, H)
+#            time_future (N, H, 6)  origin (N,)  features  horizons
+to_ugm3(y_norm, stats, smear=1.0) -> µg/m³           # the only inverse; smear from smearing_factor()
 
-# metrics.py (done)
+# metrics.py
 all_metrics(o, p)   per_step_metrics(O, P)   pooled_metrics(O, P)   # always in µg/m³
 
 # train.py
-fit(model, data_train, data_val, seed) -> (model, history)
-run_seeds(build_fn, seeds=(0, 1, 2)) -> pd.DataFrame
+fit(build_fn, ds, seed, inputs_fn=default_inputs) -> (model, history)   # inputs_fn: Windows -> model inputs
+run_seeds(name, build_fn, ds, task, seeds=(0, 1, 2), inputs_fn=..., config="") -> per-seed DataFrame
+summarize(table) -> mean ± std;  train_smearing(model, ds, inputs_fn);  predict_ugm3(model, w, stats, inputs_fn, smear)
 ```
 
 ## Decision log
@@ -138,7 +139,7 @@ run_seeds(build_fn, seeds=(0, 1, 2)) -> pd.DataFrame
 | Date | Decision / fact | Evidence |
 |---|---|---|
 | 24/11 | CAMS Global for Hanoi starts 2022-08-04 00:00 UTC; snapped cell 21.0, 105.9. ERA5 cell 21.0, 105.75 | `data/meta.json` |
-| 24/11 | Keep 3 h UTC stamps only. The API returns hourly values that are not a simple interpolation of the 3 h ones (linear misses them by about 4 µg/m³ on average, PCHIP by about 3.3), so the filling method is unknown | Jan 2025 check; Open-Meteo docs list CAMS Global as "3-Hourly" |
+| 24/11 | Keep 3 h UTC stamps only (proposal choice). The hourly values between stamps are not interpolations; later found to be genuine CAMS output (see D2), so 3 h is a valid subset, not a leakage fix | Jan 2025 check; D2 |
 | 24/11 | Precipitation = sum of the 3 hourly values ending at the stamp (each is the sum over its preceding hour) | Open-Meteo docs |
 | 24/11 | Dataset: 12,400 rows, 0 missing stamps, 0 NaN; PM2.5 mean 45.5, max 232.8 µg/m³ | `python download_data.py` output |
 | 24/11 | Test-period baselines. Persistence: MAE 13.2 / 21.5 / 26.8 / 28.6 / 29.0 for steps 1–5; NSE 0.54 at 3 h, −0.06 at 6 h. Same time yesterday at 6 h: MAE 19.2, NSE 0.19 → stronger than persistence at 6 h on test; on val persistence is slightly better (MAE 21.0 vs 21.6) | Reproduced in `results/baselines.csv` (B4) |
@@ -147,13 +148,21 @@ run_seeds(build_fn, seeds=(0, 1, 2)) -> pd.DataFrame
 | 24/11 | Baselines (test, 6 h): persistence MAE 21.5, same time yesterday 19.2, linear regression 15.1 (NSE 0.47). Linear regression is the baseline to beat | `results/baselines.csv` |
 | 24/11 | Harness: same seed → identical predictions (max diff 0.0). Smoke LSTM (64 units, 1 seed) on val, 6 h: MAE 17.2, NSE 0.34, R² 0.50, worse than linear on MAE/NSE. **Both under-predict on val**: bias −5.2 (linear), −11.5 (LSTM); −31 / −45 when obs > 75 µg/m³ | `train.py` + one-off bias check |
 | 24/11 | **Bias fix (val, Task 1, LSTM 64 × 3 seeds):** smearing MAE 16.76 → 15.94, NSE 0.37 → 0.43, R² 0.51 unchanged; window level MAE 16.21, NSE 0.44, R² 0.46, bias −10.9 → −2.7; both together: bias +0.6 but MAE 16.59. **Adopted: smearing for all log-space models** (`data.to_ugm3(…, smear)`, FEATURE_RULES F12). Untuned LSTMs still trail linear regression on val (MAE 15.94 vs 15.66) | `exp_bias.py`, `results/bias_fixes.csv` |
+| 24/11 | Keras `AdditiveAttention` scores vᵀ tanh(q + k) (only v learned): with 32 units, LSTM+Att had just +64 params over LSTM. Added bias-free Dense W (keys) and U (query) → +2,048 params, matching vᵀ tanh(W h_i + U h_L) | `models_task1.py`, param count 9,313 |
+| 24/11 | Reviewer agent (read-only) checked the Task 1 code: no leakage or numerical bugs; attention formula verified numerically (max diff 1.9e-8). Fixed: NSE axis hid negative bars; config choice now requires all 18 E2 runs and val rows only; E1 label includes layers; `collect` refuses mixed configs | review 25/11 |
+| 25/11 | **E2** (val, 23 features): best seed-0 config L16/u128/l1 (NSE 0.470); top 3 within seed noise, so re-run with 3 seeds → L16/u128/l1 still best (mean 0.444) | `results/task1_e2.csv` |
+| 25/11 | **Lam: drop `dust` and `pm10` → 21 features** (first E3, val NSE LSTM+Att 0.44 → 0.50, linear 0.46 → 0.50). Gap fill fixed to match proposal 3.1 (gaps > 2 steps not filled at all; no effect on current data) | `data.py`, `test_data.py` |
+| 25/11 | **Lam: add GRU + Attention; main model = attention variant with the best val NSE.** E1 (21 features, 3 seeds) val NSE: GRU+Att 0.561, GRU 0.553, LSTM 0.512, LSTM+Att 0.502, linear 0.496. **Main model: GRU + Attention.** Test: NSE 0.524 ± 0.007, MAE 14.30 vs linear 0.495 / 14.95 | `results/task1_e1.csv` |
+| 25/11 | **E3 on the main model** (GRU+Att, 3 seeds): test NSE 21 features 0.524, all 23 0.503, no weather 0.475 (MAE 14.30 → 15.42). Dropping dust/pm10 confirmed on test; weather helps | `results/task1_e3.csv` |
+| 25/11 | **Attention / errors** (main model, seed 0, test): α near uniform (0.057–0.076); for targets > 75 µg/m³ peaks at lag 0 (0.097) and lags 6–7 (≈ same time yesterday). Bias −32.8 µg/m³ when obs > 75, +8.4 when ≤ 25; MAE 17–20 for 19:00–01:00 vs 8–12 midday | `02_task1.ipynb`, `tools/task1_findings.md` |
+| 25/11 | Report draft `report/task1_sections.md` filled with E1–E3 tables, figures and findings (Vietnamese) | `report/` |
 | 24/11 | Repo: private GitHub `Malnoad/pm25-hanoi-forecasting`, branch `data-pipeline` (no `main` yet) | `git log` |
 | 24/11 | EDA: strong daily cycle (evening peak), weak seasonal and weekly cycles; ACF rises again at lag 8 (24 h); `dust` zero in 80 % of steps; `pm10` ρ = 0.99 with `pm2_5`; val/test levels higher than train (level shift, not season mix) | `eda.ipynb` §7 |
 
 ## Open questions
 
 - A1 answers from the teacher (data source, 3 h step, t+1 vs t).
-- D2: which UTC hours are original CAMS records.
+- Keep 3 h steps or move to 1 h (D2 found the hourly values genuine)? Default: keep 3 h.
 - Log-transform the other skewed pollutants (pm10, CO) too? Default: no, only the target; revisit if training is unstable.
-- Drop `dust` (near-empty) and `pm10` (duplicate of PM2.5)? Default: keep the proposal's 23 features; test dropping them in E3.
-- ~~Under-prediction on val/test~~ → decided 24/11 (Lam: test two fixes on val, keep what helps). See the decision log: smearing adopted, window level kept as an option. **Still open:** high episodes stay under-predicted by 25–39 µg/m³ with any fix. Report it, and look at it again in the T1.7 error analysis.
+- ~~Drop `dust` and `pm10`?~~ → decided 25/11 (Lam): dropped, 21 features.
+- ~~Under-prediction on val/test~~ → decided 24/11 (Lam: test two fixes on val, keep what helps). See the decision log: smearing adopted, window level kept as an option. **Still open:** high episodes stay under-predicted by 25–39 µg/m³ with any fix. Confirmed in T1.7: main model bias −32.8 µg/m³ when obs > 75. Reported as a limit; not fixed.

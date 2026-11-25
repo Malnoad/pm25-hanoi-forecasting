@@ -25,7 +25,7 @@ def check_proposal_example():
     i = w2.origin.get_loc(o)
     first_input = utc("2026-01-08 09:00")  # 16:00 8/1 Hanoi
     expected_X = norm.loc[first_input:o, FEATURES].to_numpy(np.float32)
-    assert expected_X.shape == (16, 23) and np.allclose(w2.X[i], expected_X)
+    assert expected_X.shape == (16, len(FEATURES)) and np.allclose(w2.X[i], expected_X)
     # Task 2 labels: 16, 19, 22 h on 10/1 and 01, 04 h on 11/1 Hanoi time
     targets = [utc("2026-01-10 09:00") + k * STEP for k in range(5)]
     assert np.allclose(w2.y_ugm3[i], df.loc[targets, TARGET])
@@ -83,17 +83,17 @@ def check_lag_rule():
 
 
 def check_gap_filling():
-    """S6: gaps ≤ 2 steps are forward-filled; longer gaps stay NaN and no window touches them."""
+    """S6: gaps ≤ 2 steps are forward-filled; longer gaps stay fully NaN and no window touches them."""
     holed = raw.drop(raw.index[100:102]).drop(raw.index[200:203])
     c = clean(holed)
     assert np.allclose(c.iloc[100:102][TARGET], raw.iloc[99][TARGET])   # 2-step gap filled from the past
-    assert c.iloc[200:202][TARGET].notna().all() and np.isnan(c.iloc[202][TARGET])  # 3rd step stays NaN
-    nan_time = c.index[202]
+    assert c.iloc[200:203][TARGET].isna().all()  # a 3-step gap is not filled at all
     f = add_features(c)
     w = make_windows(normalize(f, fit_stats(f)), c[TARGET], "train", 16, (2,))
-    used_inputs = (w.origin - 15 * STEP <= nan_time) & (nan_time <= w.origin)
-    used_target = (w.origin + 2 * STEP == nan_time) | (w.origin + (2 - 8) * STEP == nan_time)
-    assert not (used_inputs | used_target).any()
+    for nan_time in c.index[200:203]:
+        used_inputs = (w.origin - 15 * STEP <= nan_time) & (nan_time <= w.origin)
+        used_target = (w.origin + 2 * STEP == nan_time) | (w.origin + (2 - 8) * STEP == nan_time)
+        assert not (used_inputs | used_target).any()
     assert not np.isnan(w.X).any()
 
 
