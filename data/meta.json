@@ -1,5 +1,5 @@
 {
-  "downloaded_at": "2026-11-24T04:15:35+00:00",
+  "downloaded_at": "2026-11-29T13:46:49+00:00",
   "requested_point": {
     "latitude": 21.03,
     "longitude": 105.85
@@ -9,10 +9,10 @@
     "end": "2026-10-31"
   },
   "cams_global": {
-    "url": "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=21.03&longitude=105.85&start_date=2022-08-04&end_date=2026-10-31&timezone=GMT&hourly=pm2_5%2Cpm10%2Ccarbon_monoxide%2Cnitrogen_dioxide%2Csulphur_dioxide%2Cozone%2Cdust%2Caerosol_optical_depth&domains=cams_global",
+    "url": "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=21.03&longitude=105.85&start_date=2022-08-04&end_date=2026-10-31&timezone=GMT&hourly=pm2_5%2Cpm10%2Ccarbon_monoxide%2Cnitrogen_dioxide%2Csulphur_dioxide%2Cozone%2Cdust%2Caerosol_optical_depth%2Ccarbon_dioxide%2Cmethane%2Cuv_index%2Cuv_index_clear_sky&domains=cams_global",
     "latitude": 21.0,
     "longitude": 105.899994,
-    "generationtime_ms": 37.94145584106445,
+    "generationtime_ms": 53.80046367645264,
     "utc_offset_seconds": 0,
     "timezone": "GMT",
     "timezone_abbreviation": "GMT",
@@ -26,14 +26,18 @@
       "sulphur_dioxide": "μg/m³",
       "ozone": "μg/m³",
       "dust": "μg/m³",
-      "aerosol_optical_depth": ""
+      "aerosol_optical_depth": "",
+      "carbon_dioxide": "ppm",
+      "methane": "μg/m³",
+      "uv_index": "",
+      "uv_index_clear_sky": ""
     }
   },
   "era5": {
-    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=21.03&longitude=105.85&start_date=2022-08-03&end_date=2026-10-31&timezone=GMT&hourly=temperature_2m%2Cdew_point_2m%2Crelative_humidity_2m%2Ccloud_cover%2Cprecipitation%2Csurface_pressure%2Cwind_speed_10m%2Cwind_direction_10m%2Cshortwave_radiation&models=era5",
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=21.03&longitude=105.85&start_date=2022-08-03&end_date=2026-10-31&timezone=GMT&hourly=temperature_2m%2Cdew_point_2m%2Crelative_humidity_2m%2Ccloud_cover%2Cprecipitation%2Csurface_pressure%2Cwind_speed_10m%2Cwind_direction_10m%2Cshortwave_radiation%2Capparent_temperature%2Cpressure_msl%2Crain%2Csnowfall%2Cweather_code%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cdirect_radiation%2Cdirect_normal_irradiance%2Cdiffuse_radiation%2Csunshine_duration%2Cwind_speed_100m%2Cwind_direction_100m%2Cwind_gusts_10m%2Cet0_fao_evapotranspiration%2Cvapour_pressure_deficit%2Csoil_temperature_0_to_7cm%2Csoil_temperature_7_to_28cm%2Csoil_temperature_28_to_100cm%2Csoil_temperature_100_to_255cm%2Csoil_moisture_0_to_7cm%2Csoil_moisture_7_to_28cm%2Csoil_moisture_28_to_100cm%2Csoil_moisture_100_to_255cm%2Cboundary_layer_height%2Ctotal_column_integrated_water_vapour%2Cwet_bulb_temperature_2m%2Cis_day&models=era5",
     "latitude": 21.0,
     "longitude": 105.75,
-    "generationtime_ms": 15.436172485351562,
+    "generationtime_ms": 409.4606637954712,
     "utc_offset_seconds": 0,
     "timezone": "GMT",
     "timezone_abbreviation": "GMT",
@@ -48,9 +52,39 @@
       "surface_pressure": "hPa",
       "wind_speed_10m": "km/h",
       "wind_direction_10m": "°",
-      "shortwave_radiation": "W/m²"
+      "shortwave_radiation": "W/m²",
+      "apparent_temperature": "°C",
+      "pressure_msl": "hPa",
+      "rain": "mm",
+      "snowfall": "cm",
+      "weather_code": "wmo code",
+      "cloud_cover_low": "%",
+      "cloud_cover_mid": "%",
+      "cloud_cover_high": "%",
+      "direct_radiation": "W/m²",
+      "direct_normal_irradiance": "W/m²",
+      "diffuse_radiation": "W/m²",
+      "sunshine_duration": "s",
+      "wind_speed_100m": "km/h",
+      "wind_direction_100m": "°",
+      "wind_gusts_10m": "km/h",
+      "et0_fao_evapotranspiration": "mm",
+      "vapour_pressure_deficit": "kPa",
+      "soil_temperature_0_to_7cm": "°C",
+      "soil_temperature_7_to_28cm": "°C",
+      "soil_temperature_28_to_100cm": "°C",
+      "soil_temperature_100_to_255cm": "°C",
+      "soil_moisture_0_to_7cm": "m³/m³",
+      "soil_moisture_7_to_28cm": "m³/m³",
+      "soil_moisture_28_to_100cm": "m³/m³",
+      "soil_moisture_100_to_255cm": "m³/m³",
+      "boundary_layer_height": "m",
+      "total_column_integrated_water_vapour": "kg/m²",
+      "wet_bulb_temperature_2m": "°C",
+      "is_day": ""
     }
   },
   "attribution": "Air quality: CAMS Global (Copernicus) via Open-Meteo. Weather: ERA5 via Open-Meteo.",
-  "rows_3h": 12400
+  "rows_3h": 12400,
+  "rows_1h": 37200
 }

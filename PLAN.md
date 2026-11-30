@@ -1,12 +1,14 @@
 # Work plan: Task 1 + Task 2 (PM2.5 Hanoi)
 
-Scope: Task 1 (one step, t+2 = 6 h ahead) and Task 2 (five steps, t+1..t+5 = 3..15 h ahead) of the
-proposal (`Proposal_PM2.5_Ha_Noi_va_chuoi_so_viet_tay.pdf`, sections 2.1, 3, 4, 6, 7). Task 3 is
-done by the other pair.
+Scope (updated 29/11/2026): **hourly** steps, as in the group's updated proposal and the requirements'
+example. Task 1 = PM2.5 2 h ahead: the mate's report (group repo) is complete; our 3 h work (t+2 = 6 h,
+sections T1) and hourly rerun are supporting evidence. Task 2 = PM2.5 1–5 h ahead (section T2).
+Original 3 h scope: `Proposal_PM2.5_Ha_Noi_va_chuoi_so_viet_tay.pdf`, sections 2.1, 3, 4, 6, 7.
+Task 3 is done by the other pair.
 
-People: Lam works alone until Thursday 26/11/2026, then the work splits in two:
-- **P1 = Lam**: data, baselines, Task 1 (items D, B, T1)
-- **P2 = mate**: Task 2 and demo tab 1 (items T2, G)
+People:
+- **Lam**: data, baselines, Task 1 (3 h, done), Task 2 (from 29/11) and demo tab 1 (items D, B, T1, T2, G)
+- **mate**: Task 1 hourly (done, own report)
 - Both: admin, final runs, report, slides (items A, R)
 
 Weeks count from the teacher's approval of the proposal (7 weeks in total, section 7).
@@ -68,19 +70,27 @@ Status: ✅ done · ⬜ todo · ❓ waiting on someone else.
 | T1.7 | Error analysis: MAE by hour of day, by month, and on high-pollution episodes | T1.5 | One figure + 2–3 sentences | ✅ `figures/task1/04`, `05` |
 | T1.8 | `02_task1.ipynb` runs top to bottom | all T1 | Restart & Run All works | ✅ built and executed by `python tools/build_task1.py` (0 errors, ~2 min; needs `results/`) |
 
-## T2. Task 2: five steps, 3–15 h ahead (P2) → experiments E4, E5
+## T2. Task 2: five steps, 1–5 h ahead, hourly (Lam, from 29/11) → input sets, E4, E5
+
+Rewritten 29/11/2026 for the group's hourly proposal (Lam's decisions: hourly; Lam builds Task 2; inputs
+chosen among 15 / 21 / all). Window 24 h, 64 units, 1 layer (hourly Task 1 E2/E2c); split train
+08/2022–12/2024, val 01–06/2025, test 07–12/2025, extra test 01–10/2026. Code: `models_task2.py`,
+`exp_task2.py`.
 
 | ID | Task | Depends | Done when | Status |
 |---|---|---|---|---|
-| T2.1 | Decoder inputs from `make_windows`: teacher forcing sequence [PM(t), PM(t+1)..PM(t+4)] (log + normalized); time features of the 5 target stamps. No future weather | D7 | Shapes (N, 5, 1) and (N, 5, 6) | ⬜ |
-| T2.2 | Vector LSTM: the Task 1 LSTM with Dense(5) | H1 | Trains | ⬜ |
-| T2.3 | `Seq2Seq(keras.Model)`: encoder LSTM; decoder LSTM initialised from the encoder's final state; a 5-step Python loop; `teacher_forcing_ratio` (1.0 in training; `training=False` → feeds back its own predictions). Fixed context = the encoder's last state (chapter 8) | T2.1 | Trains; the val loss Keras reports is the free-running loss | ⬜ |
-| T2.4 | Seq2Seq + Bahdanau attention at each decoder step (query = decoder state, keys = 16 encoder states); also returns α (N, 5, 16) | T2.3 | α rows sum to 1 | ⬜ |
-| T2.5 | Check for error build-up: free-running vs teacher-forced val RMSE per step; compare with the vector LSTM at steps 4–5 | T2.3–T2.4 | Plot + decision on whether E5 is needed | ⬜ |
-| T2.6 | **E4**: persistence, linear ×5, vector LSTM, Seq2Seq, Seq2Seq+Att; 3 seeds; per step + pooled (the table states which) | T2.2–T2.4, B4 | Results table + metric-vs-step plot for all models | ⬜ |
-| T2.7 | 5 × 16 attention map: mean over the test set + 2 examples. Answer: does attention help more at near or far steps? | T2.4 | Figure + 2–3 sentences | ⬜ |
-| T2.8 | **E5 (optional, cut first)**: scheduled sampling (linear decay of `teacher_forcing_ratio`), only if T2.5 shows build-up | T2.5 | Table row or "skipped: no build-up" | ⬜ |
-| T2.9 | `03_task2.ipynb` runs top to bottom | all T2 | Restart & Run All works | ⬜ |
+| T2.0 | Download every hourly variable the API has for Hanoi; check it covers the group's file; define the pool | D | `data/hanoi_1h.csv` 50 columns; group's 19 columns all present; pool = 49 inputs | ✅ 29/11 |
+| T2.1 | Decoder inputs: previous PM2.5 (true value in training, own output otherwise) + 6 calendar features of each target hour. No future weather | D7 | `task2_inputs()`; `check_task2_hourly` passes | ✅ |
+| T2.2 | Vector GRU + Attention: the Task 1 model with Dense(5) | H1 | Trains | ✅ code |
+| T2.3 | `Seq2Seq(keras.Model)`: GRU encoder; GRUCell decoder started from the encoder's last state; 5-step loop; teacher forcing only with `training=True`, so Keras' val loss is free-running | T2.1 | Self-check: prediction never reads `y_teacher` | ✅ code |
+| T2.4 | Seq2Seq + Bahdanau attention per decoder step (query = previous decoder state, keys = 24 encoder states); `attention_weights()` → (N, 5, 24) | T2.3 | α rows sum to 1 | ✅ code |
+| T2.4b | Seq2Seq + Att learning the change: since t (`_change`) or per step (`_step`) | T2.4 | Trains | ✅ both worse than plain (val 0.570 / 0.834 vs 0.843, 30/11 run) |
+| T2.F | **Input sets**: Seq2Seq GRU+Att (+ linear) on 15 / 21 / all 49, 3 seeds; pick the best pooled val NSE. From 30/11 without the interpolated gases: 14 / 18 / 45 | T2.0–T2.4 | `results/task2_f.csv` | ✅ 45 (val 0.840 / 0.835 / 0.843; 29/11 with gases: 15 won) |
+| T2.5 | Check for error build-up: Seq2Seq (feeds its output back) vs vector model (no feedback) per step | T2.F | Table + decision on E5 | ✅ vector comparison is confounded; feedback perturbation: later steps move 1.1–1.4× (review 29–30/11) → E5 worth trying |
+| T2.6 | **E4** on the chosen set: persistence, same time yesterday, linear ×5, vector GRU+Att, Seq2Seq GRU, Seq2Seq GRU+Att, + learning the change; 3 seeds; per step + pooled | T2.F, B4 | `results/task2_e4.csv` + metric-vs-step plot | ✅ main = Seq2Seq GRU+Att; `figures/task2/01` |
+| T2.7 | 5 × 24 attention map: mean over the test set | T2.6 | Figure + 2–3 sentences | ✅ `figures/task2/02` (near uniform) |
+| T2.8 | **E5 (optional, cut first)**: scheduled sampling, only if T2.5 shows build-up | T2.5 | Table row or "skipped: no build-up" | ⬜ worth trying (T2.5), not run |
+| T2.9 | `03_task2.ipynb` runs top to bottom | all T2 | Restart & Run All works | ✅ built by `python tools/build_task2.py` (0 errors) |
 
 ## G. Demo (P2, together with the Task 3 pair)
 
@@ -158,8 +168,25 @@ summarize(table) -> mean ± std;  train_smearing(model, ds, inputs_fn);  predict
 | 25/11 | Report draft `report/task1_sections.md` filled with E1–E3 tables, figures and findings (Vietnamese) | `report/` |
 | 24/11 | Repo: private GitHub `Malnoad/pm25-hanoi-forecasting`, branch `data-pipeline` (no `main` yet) | `git log` |
 | 24/11 | EDA: strong daily cycle (evening peak), weak seasonal and weekly cycles; ACF rises again at lag 8 (24 h); `dust` zero in 80 % of steps; `pm10` ρ = 0.99 with `pm2_5`; val/test levels higher than train (level shift, not season mix) | `eda.ipynb` §7 |
+| 29/11 | **Requirements** (`Final Project Requirements 2026.pdf`): Task 1 = 2 steps ahead with attention; Task 2 = Encoder–Decoder, 5 consecutive steps, same dataset as Task 1, metrics explained for seq2seq; report template `Final Major Assignment Report 2026.docx` adds Part 1 theory + conclusion | the two files |
+| 29/11 | **Lam: Task 2 is hourly (1–5 h ahead), Lam builds it, inputs chosen among 15 / 21 / all.** The group's updated proposal (26/11, Hồng Minh) already uses 1 h steps | group repo `Proposal_..._1h.pdf` |
+| 29/11 | **Lam: re-download everything, then select.** Every hourly variable the API returns for Hanoi added to `hanoi_1h.csv` (50 columns); `hanoi_3h.csv` byte-identical, old hourly columns unchanged, the group's 19 columns all present (only pressure/humidity differ, elevation). Empty here: snow depth, ammonia, pollen. CO₂/methane empty before 26/10/2024; boundary-layer height and column water vapour empty 01–06/2024 → left out of the pool. Docs mark gusts as not ERA5, yet the API returns them (source unverified) | `python download_data.py`, probe 29/11 |
+| 29/11 | Hourly baselines, Task 2 test (L24, 21 inputs): linear pooled NSE 0.782 (step 1: 0.959 … step 5: 0.602), persistence 0.553 | scratch run, to be reproduced by E4 |
+| 29/11 | **Task 2 inputs**: Seq2Seq GRU+Att pooled val NSE 15 → 0.841, 21 → 0.822, all 49 → 0.808 (3 seeds). **Chosen: the group's 15-input set** | `results/task2_f.csv` |
+| 29/11 | **Task 2 E4** (15 inputs, 3 seeds, pooled): main = **Seq2Seq GRU + Attention**, val 0.841; test NSE 0.813 ± 0.012 / RMSE 13.91 vs linear 0.795 / 14.54; 01–10/2026 0.794 / 13.64 vs 0.757 / 14.79. No attention: same within seed noise. Vector GRU+Att below linear on test (0.776). Learning the change since t collapses at t+5 (val 0.146); per step 0.823. Attention near uniform. No bootstrap yet | `results/task2_e4.csv`, `03_task2.ipynb` |
+| 29/11 | **Task 2 multi-agent review** (round 1: Claude tester + analyst, GPT auditor, Gemini analyst; round 2: GPT + Gemini rebuttals). No code leakage. Gain over linear: clear on 2026 (+0.036 NSE vs linear-15, CI excludes 0), small and uncertain on test 2025 (vs val-selected linear-49: +0.011, one seed loses). Attention: no accuracy gain. Errors propagate through the decoder (×1.5–1.7) | `report/task2_sections.md` 2.3.5–2.3.8 |
+| 29/11 | **Data finding: CAMS product break 2024-11-12 12 UTC** (PM2.5/PM10 0.690 → 0.998, first CAMS cy49r1 run; local cause unverified). ~94 % of train before, all val/test after. Affects Task 1 and Task 2 | `data/hanoi_1h.csv`, ECMWF notice |
+| 29/11 | **Data finding: NO2, SO2, CO at 04/05/16/17 UTC are Catmull-Rom interpolated from 3-hourly values** (uses values up to 5 h later). Hourly sets 15/21/49 and the mate's hourly Task 1 (uses NO2) are affected; the 3 h Task 1 is not. Main model without NO2 (14 inputs, 3 seeds): val 0.840 / test 0.815 / 2026 0.799 vs 0.841 / 0.813 / 0.794 → result does not depend on it | lead check; scratch `no2_check.csv` |
+| 30/11 | **Source for the interpolation found.** Open-Meteo downloads CAMS-global model-level variables (CO, NO2, SO2, O3, dust) only every 3 h and fills hourly with a 4-point Hermite (Catmull-Rom) curve: open-meteo/open-meteo @ 7e8b503, `Sources/App/Cams/CamsDownload.swift:145-146`, `CamsDomain.swift:164-169`, `Helper/Interpolation.swift:155-164`. Docs list CAMS global as 3-hourly (open-meteo.com/en/docs/air-quality-api). In our file: NO2/SO2/CO 100 % at 04/05/16/17 UTC from 2024 (~50 % in 2023), CO at every off-3h hour from 2024-11-13; ozone not interpolated despite the code (unexplained). Same pattern in the mate's file (Hanoi time: 11, 12, 23, 00 h). Windows ending at 11–15 h or 23–03 h Hanoi hold such a value | `python tools/check_interpolation.py` |
+| 30/11 | **Lam: re-run Task 2 without NO2.** Lead extended it to every interpolated input (`data.INTERPOLATED` = CO, NO2, SO2, dust): sets 15/21/49 → 14/18/45; step f, E4 and the main model re-run; old runs kept in `results/task2_with_gases/` | `exp_task2.py` |
+| 30/11 | **Task 2 re-run without interpolated gases** (3 seeds, pooled NSE): inputs val 14 → 0.840, 18 → 0.835, 45 → 0.843 → **45 chosen** (gap to 14 below seed spread; 14 better on test/2026: 0.815/0.798 vs 0.805/0.788, reported as sensitivity). Main = Seq2Seq GRU + Att: test 0.805 ± 0.002 / RMSE 14.18, 2026 0.788 ± 0.008 / 13.82; linear-45 0.798 / 0.770. Gain vs linear +0.007 / +0.019 (3 seeds), seed-0 bootstrap CIs include 0; significant at t+2, t+3 | `results/task2_e4.csv`, scratch `agents/clean/` |
+| 30/11 | **NO2 effect on hourly Task 1 (t+2 h)**, our GRU+Att (24 h, 64 units) and linear, group's 15 inputs vs 14 without NO2, 3 seeds. GRU+Att NSE with / without: val 0.913 / 0.917, test 0.889 / 0.888, 2026 0.879 / 0.877; linear test 0.887 / 0.884. At origins 11–15 h and 23–03 h Hanoi (windows holding a future-based NO2 value) no gain from NO2 (GRU+Att test 0.934 / 0.939). Effect within seed noise; the mate's numbers are probably barely affected (their model not re-run) | scratch `task1_no2_check.py` / `.csv` |
+| 30/11 | **Decided by the lead (Lam: "you can decide for me").** Task 1 in the group report: the mate's hourly 2 h model as the main Task 1 (requirements: 2 steps ahead, same dataset as Task 2, which is hourly), our 3 h / 6 h work as an extension, on condition that the mate re-runs without NO2. Report language: English, as in the template; Vietnamese drafts translated once results are final. Part 1 (theory): lead drafts it from the course material for Lam to review. Deadline: not decidable, still to be confirmed with the teacher | — |
 
 ## Open questions
+
+- Tell the mate: their hourly Task 1 uses NO2, which is partly interpolated from future values (Lam sends the note; measured effect on our pipeline is within seed noise, see the decision log).
+- Deadline and defence date: unknown (the template still says December 2025). Ask the teacher.
 
 - A1 answers from the teacher (data source, 3 h step, t+1 vs t).
 - Keep 3 h steps or move to 1 h (D2 found the hourly values genuine)? Default: keep 3 h.
