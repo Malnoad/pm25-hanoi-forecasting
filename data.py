@@ -1,15 +1,14 @@
-"""Data pipeline for Task 1 + 2: clean → features → train-only normalization → sliding windows.
+"""Data pipeline: clean → features → train-only normalization → sliding windows.
 
-Typical use:
-    from data import load_dataset, to_ugm3
-    ds = load_dataset(lookback=16, horizons=(2,))          # Task 1, 3 h steps (proposal)
-    ds = load_dataset(lookback=16, horizons=range(1, 6))   # Task 2
-    ds = load_dataset(lookback=48, horizons=(2,), grid="1h")   # hourly rework: t + 2 h, other repo's split
+Typical use (hourly grid, the one every model uses):
+    from data import INPUT_SETS_1H, load_dataset, to_ugm3
+    ds = load_dataset(lookback=24, horizons=range(1, 6), features=INPUT_SETS_1H["f18"][1], grid="1h")  # Task 2
+    ds = load_dataset(lookback=24, horizons=(2,), features=INPUT_SETS_1H["f18"][1], grid="1h")  # t + 2 screening
     ds["train"].X, ds["train"].y, ds["stats"]
 
-Two time grids (GRIDS): "3h" = the proposal's 3-hour UTC stamps and split; "1h" = every hour, split as in
-the haminh109/hanoi-pm25-and-digit-string-recognition repo (Hanoi local dates), added 26/11/2026 to
-compare with it. Horizons and lookback are counted in steps of the chosen grid.
+Two time grids (GRIDS): "1h" = every hour, split by Hanoi dates (train 08/2022–12/2024, val 01–06/2025, test
+07–12/2025, extra test 01–10/2026); "3h" = the 3-hour UTC stamps of the original proposal, still used by the
+EDA and by the rule checks in test_data.py. Horizons and lookback are counted in steps of the chosen grid.
 
 Rules from FEATURE_RULES.md enforced here (and checked in test_data.py):
   S1 time split by forecast origin · S2 stats from train rows only · S3 inputs end at origin t
@@ -240,7 +239,7 @@ def to_ugm3(y_norm: np.ndarray, stats: Stats, smear=1.0) -> np.ndarray:
 
     smear: Duan's smearing factor(s) from `smearing_factor` (scalar or one per horizon). Converting a
     log-space mean back with expm1 under-predicts; multiplying exp(·) by mean(exp(residual)) corrects
-    that. Chosen 24/11/2026 from exp_bias.py (val). 1.0 = no correction.
+    that. Chosen 24/11/2026 on validation (PLAN.md decision log). 1.0 = no correction.
     """
     z = np.asarray(y_norm) * stats.std[TARGET] + stats.mean[TARGET]
     smear = np.asarray(smear)
@@ -342,8 +341,6 @@ def load_dataset(lookback: int = 16, horizons=(2,), features: list[str] = FEATUR
 
 
 if __name__ == "__main__":
-    for hz in [(2,), tuple(range(1, 6))]:
-        ds = load_dataset(horizons=hz)
-        print(f"horizons {hz}: " + ", ".join(f"{s} X{ds[s].X.shape} y{ds[s].y.shape}" for s in SPLITS))
-    ds["stats"].save(DATA / "stats.json")
-    print("saved", DATA / "stats.json")
+    for hz in [(2,), tuple(range(1, 6))]:  # hourly windows on the 18-input set
+        ds = load_dataset(lookback=24, horizons=hz, features=INPUT_SETS_1H["f18"][1], grid="1h")
+        print(f"horizons {hz}: " + ", ".join(f"{s} X{ds[s].X.shape} y{ds[s].y.shape}" for s in SPLITS_1H))

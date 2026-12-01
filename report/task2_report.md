@@ -502,7 +502,7 @@ paper).
 | Content | File / command |
 |---|---|
 | Data | `data/hanoi_1h.csv` (`python download_data.py`, downloaded 29/11/2026), cleaning in `data.py` (`INTERPOLATED`, `CAMS_FAULT`) |
-| Screening (2.3.1) | `results/task1_1h_e3.csv`, `results/task1_1h_e2.csv` (`python exp_task1.py --grid 1h jobs e3 / e2 / e2c`, `run`, `collect`) |
+| Screening (2.3.1) | `results/task1_1h_e3.csv`, `results/task1_1h_e2.csv` (`python exp_task1.py jobs e3 / e2 / e2c`, `run`, `collect`) |
 | E4, E5 | `results/task2_e4.csv`, `results/task2_e5.csv` (`python exp_task2.py jobs e4 / e5`, `run`, `collect`) |
 | Final model | `results/task2/final_seed{0,1,2}.weights.h5`, `results/task2/final_test.npz` (`python exp_task2.py run main`) |
 | Bootstrap, errors, attention, feedback | scratch `agents/final/analysis.py` → `a1_scores.csv`, `a2_bootstrap.csv`, `a3_errors.csv`, `a4_attention_feedback.csv` |

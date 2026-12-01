@@ -1,6 +1,6 @@
 """Generate and execute 03_task2.ipynb: Task 2, PM2.5 at the next 5 hours with an encoder–decoder.
 
-Run from the repo root after the screening (`exp_task1.py --grid 1h` e3, e2, e2c), `python exp_task2.py collect`
+Run from the repo root after the screening (`exp_task1.py` e3, e2, e2c), `python exp_task2.py collect`
 (E4 + E5) and `python exp_task2.py run main` (final model):
     python tools/build_task2.py
 Key findings text lives in tools/task2_findings.md; the full write-up is report/task2_report.md.

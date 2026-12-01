@@ -1,4 +1,4 @@
-"""The three baselines (proposal 3.2 / 4.3) for Task 1 and Task 2.  Run: python baselines.py
+"""The three baselines (proposal 3.2 / 4.3), used by exp_task1.py and exp_task2.py.
 
 Each baseline maps a Windows object to predictions in µg/m³, shape (N, H):
   persistence(w)        PM2.5(t + h) = PM2.5(t)
@@ -7,19 +7,14 @@ Each baseline maps a Windows object to predictions in µg/m³, shape (N, H):
                         One output column per horizon = one independent linear model per step
                         (least squares fits each output column separately). Smearing-corrected
                         like every model trained in log space (see data.to_ugm3).
-Writes results/baselines.csv with per-step and pooled metrics for val and test.
+`score` turns predictions into per-step (and pooled) metric rows.
 """
 
-from pathlib import Path
-
 import numpy as np
-import pandas as pd
 from sklearn.linear_model import LinearRegression
 
-from data import Stats, Windows, load_dataset, smearing_factor, to_ugm3
+from data import Stats, Windows, smearing_factor, to_ugm3
 from metrics import per_step_metrics, pooled_metrics
-
-RESULTS = Path(__file__).parent / "results"
 
 
 def persistence(w: Windows, stats: Stats) -> np.ndarray:
@@ -51,24 +46,3 @@ def score(task: str, model: str, split: str, w: Windows, pred: np.ndarray) -> li
                      **pooled_metrics(w.y_ugm3, pred)})
     return rows
 
-
-def run() -> pd.DataFrame:
-    rows = []
-    for task, horizons in [("task1", (2,)), ("task2", tuple(range(1, 6)))]:
-        ds = load_dataset(lookback=16, horizons=horizons)
-        lin = LinearBaseline().fit(ds["train"], ds["stats"])
-        for split in ("val", "test"):
-            w = ds[split]
-            for name, pred in [("persistence", persistence(w, ds["stats"])),
-                               ("same_time_yesterday", same_time_yesterday(w, ds["stats"])),
-                               ("linear_regression", lin.predict(w, ds["stats"]))]:
-                rows += score(task, name, split, w, pred)
-    return pd.DataFrame(rows)
-
-
-if __name__ == "__main__":
-    RESULTS.mkdir(exist_ok=True)
-    table = run()
-    table.to_csv(RESULTS / "baselines.csv", index=False)
-    pd.set_option("display.width", 140)
-    print(table.round(3).to_string(index=False))
