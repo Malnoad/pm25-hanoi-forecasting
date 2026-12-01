@@ -2,9 +2,14 @@
 
 Typical use:
     from data import load_dataset, to_ugm3
-    ds = load_dataset(lookback=16, horizons=(2,))          # Task 1
+    ds = load_dataset(lookback=16, horizons=(2,))          # Task 1, 3 h steps (proposal)
     ds = load_dataset(lookback=16, horizons=range(1, 6))   # Task 2
+    ds = load_dataset(lookback=48, horizons=(2,), grid="1h")   # hourly rework: t + 2 h, other repo's split
     ds["train"].X, ds["train"].y, ds["stats"]
+
+Two time grids (GRIDS): "3h" = the proposal's 3-hour UTC stamps and split; "1h" = every hour, split as in
+the haminh109/hanoi-pm25-and-digit-string-recognition repo (Hanoi local dates), added 26/11/2026 to
+compare with it. Horizons and lookback are counted in steps of the chosen grid.
 
 Rules from FEATURE_RULES.md enforced here (and checked in test_data.py):
   S1 time split by forecast origin · S2 stats from train rows only · S3 inputs end at origin t
@@ -37,34 +42,107 @@ FEATURES_ALL = POLLUTION + WEATHER + TIME  # the proposal's 23 inputs
 DROPPED = ["dust", "pm10"]
 FEATURES = [f for f in FEATURES_ALL if f not in DROPPED]
 
+# Task 2 input sets (Lam, 29/11/2026: download all, then select; compared on validation). Hourly file only.
+# EXTRA = every other downloaded variable that is complete for 08/2022–10/2026 and usable as a number.
+# Left out of the pool: snowfall (always 0), weather_code (a category code), is_day (= hour of day),
+# wind_direction_100m (raw angle), carbon_dioxide / methane (empty before 26/10/2024) and
+# boundary_layer_height / total_column_integrated_water_vapour (empty 01–06/2024, inside train: they would
+# remove those windows and break the shared-window comparison).
+EXTRA = ["uv_index", "uv_index_clear_sky",
+         "apparent_temperature", "wet_bulb_temperature_2m", "vapour_pressure_deficit", "pressure_msl", "rain",
+         "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high",
+         "direct_radiation", "direct_normal_irradiance", "diffuse_radiation", "sunshine_duration",
+         "et0_fao_evapotranspiration", "wind_speed_10m", "wind_speed_100m", "wind_gusts_10m",
+         "soil_temperature_0_to_7cm", "soil_temperature_7_to_28cm", "soil_temperature_28_to_100cm",
+         "soil_temperature_100_to_255cm", "soil_moisture_0_to_7cm", "soil_moisture_7_to_28cm",
+         "soil_moisture_28_to_100cm", "soil_moisture_100_to_255cm"]
+FEATURES_15 = ["pm2_5", "pm10", "nitrogen_dioxide", "temperature_2m", "relative_humidity_2m", "surface_pressure",
+               "wind_speed_10m", "wind_speed_100m", "precipitation"] + TIME  # the group's Task 1 set
+FEATURES_EVERY = POLLUTION + WEATHER + EXTRA + TIME  # the whole pool: 49 inputs
+
+# Hourly file only: CAMS-global variables that Open-Meteo downloads 3-hourly (model levels) and fills to hourly
+# with a 4-point Hermite / Catmull-Rom curve, so an off-3h value uses source values up to 5 h later.
+# Source: open-meteo/open-meteo @ 7e8b503, Sources/App/Cams/CamsDomain.swift getCamsGlobalMeta()
+# (isMultiLevel = true for co, no2, so2, dust, go3), CamsDownload.swift:145-146 ("multi level variables are
+# only 3 hour"), CamsDomain.swift:164-169 (.hermite) and Helper/Interpolation.swift:155-164.
+# Data check (scratch interp check, 29-30/11): NO2, SO2, CO equal the Catmull-Rom curve at 04/05/16/17 UTC on
+# 100 % of days from 2024 (CO at every off-3h hour from 2024-11-13); dust matches at all hours (mostly zeros).
+# Ozone is listed as 3-hourly in the code but its hourly values are not interpolated in our file (unexplained),
+# so it is kept. Task 2 sets drop these 4 (decided 30/11, lead on Lam's request "rerun without NO2").
+INTERPOLATED = ["carbon_monoxide", "nitrogen_dioxide", "sulphur_dioxide", "dust"]
+
+
+def without_interpolated(features: list[str]) -> list[str]:
+    """`features` minus the interpolated CAMS gases (and dust) above."""
+    return [f for f in features if f not in INTERPOLATED]
+
 # split by forecast origin t (UTC). A window's targets must stay inside its origin's split.
 SPLITS = {
     "train": (pd.Timestamp("2022-08-01", tz="UTC"), pd.Timestamp("2024-12-31 21:00", tz="UTC")),
     "val": (pd.Timestamp("2025-01-01", tz="UTC"), pd.Timestamp("2025-09-30 21:00", tz="UTC")),
     "test": (pd.Timestamp("2025-10-01", tz="UTC"), pd.Timestamp("2026-10-31 21:00", tz="UTC")),
 }
+
+
+def _hanoi(stamp: str) -> pd.Timestamp:
+    """Hanoi local time (UTC+7, no daylight saving) → UTC timestamp."""
+    return (pd.Timestamp(stamp) - pd.Timedelta(hours=7)).tz_localize("UTC")
+
+
+# Hourly grid: split of the other repo (train ≤ 2024, val 01–06/2025, test 07–12/2025, extra 01–10/2026),
+# boundaries at Hanoi midnight. Origins and targets must stay inside one split, as for 3 h.
+SPLITS_1H = {
+    "train": (pd.Timestamp("2022-08-01", tz="UTC"), _hanoi("2024-12-31 23:00")),
+    "val": (_hanoi("2025-01-01 00:00"), _hanoi("2025-06-30 23:00")),
+    "test": (_hanoi("2025-07-01 00:00"), _hanoi("2025-12-31 23:00")),
+    "test2026": (_hanoi("2026-01-01 00:00"), _hanoi("2026-10-31 23:00")),
+}
+
+
+@dataclass(frozen=True)
+class Grid:
+    """A time grid: the CSV it reads (from download_data.py), its step in hours and its split."""
+    name: str
+    path: Path
+    hours: int
+    splits: dict
+
+    @property
+    def step(self) -> pd.Timedelta:
+        return pd.Timedelta(hours=self.hours)
+
+    @property
+    def steps_per_day(self) -> int:
+        return 24 // self.hours
+
+
+GRIDS = {"3h": Grid("3h", DATA / "hanoi_3h.csv", 3, SPLITS),
+         "1h": Grid("1h", DATA / "hanoi_1h.csv", 1, SPLITS_1H)}
 MAX_FFILL_STEPS = 2  # proposal 3.1: gaps of ≤ 2 steps filled with the previous value
 
 PHYSICAL_RANGE = {"relative_humidity_2m": (0, 100), "cloud_cover": (0, 100), "wind_direction_10m": (0, 360)}
-NON_NEGATIVE = POLLUTION + ["precipitation", "shortwave_radiation", "wind_speed_10m"]
+NON_NEGATIVE = POLLUTION + ["precipitation", "shortwave_radiation", "rain", "wind_speed_10m", "wind_speed_100m",
+                             "wind_gusts_10m", "uv_index", "uv_index_clear_sky", "direct_radiation",
+                             "diffuse_radiation", "sunshine_duration", "boundary_layer_height"]
 
 
 # ---------------------------------------------------------------- loading and cleaning
 
 def load_raw(path: Path = DATA / "hanoi_3h.csv") -> pd.DataFrame:
-    """Read the 3-hour CSV written by download_data.py (UTC index)."""
+    """Read a CSV written by download_data.py (hanoi_3h.csv or hanoi_1h.csv, UTC index)."""
     return pd.read_csv(path, index_col="time_utc", parse_dates=True)
 
 
-def clean(raw: pd.DataFrame) -> pd.DataFrame:
-    """Put rows on a regular 3 h grid; forward-fill gaps of ≤ 2 steps; longer gaps stay fully NaN (S6, S7).
+def clean(raw: pd.DataFrame, grid: Grid = GRIDS["3h"]) -> pd.DataFrame:
+    """Put rows on the regular grid; forward-fill gaps of ≤ 2 steps; longer gaps stay fully NaN (S6, S7).
 
     Windows touching a remaining NaN are dropped later by make_windows.
     """
     assert raw.index.is_monotonic_increasing and not raw.index.duplicated().any(), "unsorted or duplicate stamps"
-    assert (raw.index.hour % 3 == 0).all() and (raw.index.minute == 0).all(), "rows off the 3 h UTC stamps"
-    grid = pd.date_range(raw.index[0], raw.index[-1], freq=STEP)
-    df = raw.reindex(grid)
+    assert (raw.index.hour % grid.hours == 0).all() and (raw.index.minute == 0).all(), \
+        f"rows off the {grid.name} UTC stamps"
+    stamps = pd.date_range(raw.index[0], raw.index[-1], freq=grid.step)
+    df = raw.reindex(stamps)
     df.index.name = raw.index.name
     filled = df.ffill(limit=MAX_FFILL_STEPS)  # past values only, never interpolation (S6)
     for c in df.columns:  # proposal 3.1: a gap longer than 2 steps is not filled at all
@@ -73,7 +151,7 @@ def clean(raw: pd.DataFrame) -> pd.DataFrame:
         filled.loc[na & (gap_len > MAX_FFILL_STEPS), c] = np.nan
     df = filled
 
-    for c in NON_NEGATIVE:
+    for c in (c for c in NON_NEGATIVE if c in df.columns):  # extras exist in the hourly file only
         assert (df[c].dropna() >= 0).all(), f"negative values in {c}"
     for c, (lo, hi) in PHYSICAL_RANGE.items():
         assert df[c].dropna().between(lo, hi).all(), f"{c} outside [{lo}, {hi}]"
@@ -94,7 +172,8 @@ def calendar_features(times: pd.DatetimeIndex) -> np.ndarray:
 
 
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Raw columns → all 23 candidate columns. PM2.5 enters as log1p, the same space as the target."""
+    """Raw columns → the 23 candidate columns (+ EXTRA when the file has them, i.e. hourly).
+    PM2.5 enters as log1p, the same space as the target."""
     out = pd.DataFrame(index=df.index)
     for c in POLLUTION:
         out[c] = df[c]
@@ -106,7 +185,9 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     out["wind_u"] = -df["wind_speed_10m"] * np.sin(theta)  # + = blowing towards east
     out["wind_v"] = -df["wind_speed_10m"] * np.cos(theta)  # + = blowing towards north
     out[TIME] = calendar_features(df.index)
-    return out[FEATURES_ALL]
+    extra = [c for c in EXTRA if c in df.columns]
+    out[extra] = df[extra]
+    return out[FEATURES_ALL + extra]
 
 
 # ---------------------------------------------------------------- normalization (S2)
@@ -126,9 +207,9 @@ class Stats:
         return cls(d["mean"], d["std"])
 
 
-def fit_stats(feat: pd.DataFrame) -> Stats:
+def fit_stats(feat: pd.DataFrame, splits: dict = SPLITS) -> Stats:
     """Mean/std of every column over the train period only (rows up to the train end)."""
-    train = feat.loc[: SPLITS["train"][1]]
+    train = feat.loc[: splits["train"][1]]
     std = train.std()
     assert (std > 0).all(), f"constant columns in train: {list(std[std == 0].index)}"
     return Stats(train.mean().to_dict(), std.to_dict())
@@ -167,9 +248,10 @@ class Windows:
     y            (N, H)     targets, normalized log1p PM2.5 at origin + h
     y_ugm3       (N, H)     same targets in µg/m³ (for metrics)
     pm_now       (N,)       normalized log1p PM2.5 at the origin (decoder start value)
-    lag_day      (N, H)     normalized log1p PM2.5 at origin + h − 8 (same time yesterday; past, S5)
+    lag_day      (N, H)     normalized log1p PM2.5 at origin + h − 1 day (same time yesterday; past, S5)
     time_future  (N, H, 6)  calendar features of the target stamps (known in advance, S4)
     origin       (N,)       origin timestamps (UTC)
+    step_hours   int        hours per step of the grid (3 or 1)
     """
     X: np.ndarray
     y: np.ndarray
@@ -180,33 +262,35 @@ class Windows:
     origin: pd.DatetimeIndex
     features: list[str]
     horizons: tuple[int, ...]
+    step_hours: int = 3
 
 
 def make_windows(norm: pd.DataFrame, raw_pm: pd.Series, split: str, lookback: int = 16,
-                 horizons=(2,), features: list[str] = FEATURES) -> Windows:
+                 horizons=(2,), features: list[str] = FEATURES, grid: Grid = GRIDS["3h"]) -> Windows:
     """Cut sliding windows whose origin lies in `split` and whose targets don't leave it.
 
-    norm:   normalized feature frame on the regular 3 h grid (from `normalize`)
+    norm:   normalized feature frame on the regular grid (from `normalize`)
     raw_pm: PM2.5 in µg/m³ on the same grid (for y_ugm3)
     """
     horizons = tuple(int(h) for h in horizons)
+    day = grid.steps_per_day
     assert min(horizons) >= 1, "targets must lie after the origin"
-    assert max(horizons) < STEPS_PER_DAY, "lag_day needs lag 8 > every horizon (S5)"
+    assert max(horizons) < day, "lag_day needs a one-day lag > every horizon (S5)"
     assert norm.index.equals(raw_pm.index)
     T, H = len(norm), max(horizons)
     times = norm.index
-    a, b = SPLITS[split]
+    a, b = grid.splits[split]
 
     values = norm[features].to_numpy(np.float32)
     target = norm[TARGET].to_numpy(np.float32)
     row_ok = ~np.isnan(values).any(axis=1)
 
     # an origin i is usable if inputs i-L+1..i, targets i+h and the day lag exist and are complete
-    first = max(lookback - 1, STEPS_PER_DAY - min(horizons))
+    first = max(lookback - 1, day - min(horizons))
     idx = np.arange(first, T - H)
     idx = idx[(times[idx] >= a) & (times[idx] <= b) & (times[idx + H] <= b)]  # targets stay in split
     ok_inputs = np.lib.stride_tricks.sliding_window_view(row_ok, lookback)[idx - lookback + 1].all(axis=1)
-    ok_targets = np.stack([row_ok[idx + h] & row_ok[idx + h - STEPS_PER_DAY] for h in horizons], 1).all(axis=1)
+    ok_targets = np.stack([row_ok[idx + h] & row_ok[idx + h - day] for h in horizons], 1).all(axis=1)
     idx = idx[ok_inputs & ok_targets]
 
     win = np.lib.stride_tricks.sliding_window_view(values, lookback, axis=0)  # (T-L+1, F, L)
@@ -218,21 +302,26 @@ def make_windows(norm: pd.DataFrame, raw_pm: pd.Series, split: str, lookback: in
         y=target[tgt_idx],
         y_ugm3=raw_pm.to_numpy(np.float32)[tgt_idx],
         pm_now=target[idx],
-        lag_day=target[tgt_idx - STEPS_PER_DAY],
+        lag_day=target[tgt_idx - day],
         time_future=cal[tgt_idx].astype(np.float32),
         origin=times[idx],
         features=list(features),
         horizons=horizons,
+        step_hours=grid.hours,
     )
 
 
-def load_dataset(lookback: int = 16, horizons=(2,), features: list[str] = FEATURES,
-                 path: Path = DATA / "hanoi_3h.csv") -> dict:
-    """Full pipeline → {"train": Windows, "val": Windows, "test": Windows, "stats": Stats}."""
-    df = clean(load_raw(path))
-    stats = fit_stats(add_features(df))
+def load_dataset(lookback: int = 16, horizons=(2,), features: list[str] = FEATURES, grid: str = "3h",
+                 path: Path | None = None) -> dict:
+    """Full pipeline → {<split>: Windows for every split of the grid, "stats": Stats}.
+
+    3h splits: train / val / test. 1h splits: train / val / test / test2026.
+    """
+    g = GRIDS[grid]
+    df = clean(load_raw(path or g.path), g)
+    stats = fit_stats(add_features(df), g.splits)
     norm = normalize(add_features(df), stats)
-    out = {s: make_windows(norm, df[TARGET], s, lookback, horizons, features) for s in SPLITS}
+    out = {s: make_windows(norm, df[TARGET], s, lookback, horizons, features, g) for s in g.splits}
     out["stats"] = stats
     return out
 

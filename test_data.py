@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from data import (FEATURES, SPLITS, STEP, TARGET, Stats, add_features, calendar_features, clean, fit_stats,
-                  load_raw, make_windows, normalize, smearing_factor, to_ugm3)
+from data import (FEATURES, FEATURES_EVERY, GRIDS, SPLITS, STEP, TARGET, Stats, add_features, calendar_features, clean, fit_stats,
+                  load_dataset, load_raw, make_windows, normalize, smearing_factor, to_ugm3)
 
 raw = load_raw()
 df = clean(raw)
@@ -118,8 +118,45 @@ def check_stats_round_trip(tmp=Path("data") / "_stats_test.json"):
     assert loaded.mean == stats.mean and loaded.std == stats.std
 
 
+def check_hourly_grid():
+    """1 h grid: the 3 h stamps agree with hanoi_3h.csv, splits follow Hanoi dates, t + 2 means 2 hours,
+    lags count in hours (S1, S3, S5), stats come from train hours only (S2)."""
+    g = GRIDS["1h"]
+    d1 = clean(load_raw(g.path), g)
+    same = [c for c in raw.columns if c != "precipitation"]  # 3 h precipitation is a 3-hour sum
+    pd.testing.assert_frame_equal(d1.loc[raw.index, same], raw[same], check_dtype=False)  # values identical
+    ds = load_dataset(lookback=48, horizons=(2,), grid="1h")
+    hanoi = lambda s: utc(s) - pd.Timedelta(hours=7)
+    w = ds["test"]
+    assert w.origin.min() == hanoi("2025-07-01 00:00") and w.origin.max() == hanoi("2025-12-31 21:00")
+    assert w.X.shape[1:] == (48, len(FEATURES)) and w.step_hours == 1
+    i = w.origin.get_loc(hanoi("2025-12-01 10:00"))  # 10:00 Hanoi → target 12:00, yesterday = 12:00 on 30/11
+    assert np.isclose(w.y_ugm3[i, 0], d1.loc[hanoi("2025-12-01 12:00"), TARGET])
+    assert np.isclose(to_ugm3(w.lag_day[i, 0], ds["stats"]), d1.loc[hanoi("2025-11-30 12:00"), TARGET], rtol=1e-5)
+    assert np.allclose(w.X[i, -1], normalize(add_features(d1), ds["stats"]).loc[hanoi("2025-12-01 10:00"), FEATURES])
+    train_rows = add_features(d1).loc[: g.splits["train"][1]]
+    assert np.isclose(ds["stats"].mean[TARGET], train_rows[TARGET].mean())
+    assert [s for s in ds if s != "stats"] == ["train", "val", "test", "test2026"]
+
+
+def check_task2_hourly():
+    """Task 2, 1 h grid: origin 10:00 Hanoi → targets 11:00 .. 15:00, decoder calendar = those hours,
+    the 49-input pool has no gaps (same windows as the 21-input set)."""
+    hanoi = lambda s: utc(s) - pd.Timedelta(hours=7)
+    d1 = clean(load_raw(GRIDS["1h"].path), GRIDS["1h"])
+    ds = load_dataset(lookback=24, horizons=(1, 2, 3, 4, 5), features=FEATURES_EVERY, grid="1h")
+    w = ds["test"]
+    i = w.origin.get_loc(hanoi("2025-12-01 10:00"))
+    stamps = [hanoi(f"2025-12-01 {h}:00") for h in range(11, 16)]
+    assert np.allclose(w.y_ugm3[i], d1.loc[stamps, TARGET])
+    assert np.allclose(w.time_future[i], calendar_features(pd.DatetimeIndex(stamps)))
+    assert w.origin.max() <= hanoi("2025-12-31 23:00") - pd.Timedelta(hours=5)  # targets stay in test
+    assert w.origin.equals(load_dataset(lookback=24, horizons=(1, 2, 3, 4, 5), grid="1h")["test"].origin)
+
+
 for check in [check_proposal_example, check_no_future_leak, check_stats_from_train_only, check_time_split,
-              check_decoder_inputs_are_calendar_only, check_lag_rule, check_gap_filling, check_inverse_and_wind, check_stats_round_trip]:
+              check_decoder_inputs_are_calendar_only, check_lag_rule, check_gap_filling, check_inverse_and_wind,
+              check_stats_round_trip, check_hourly_grid, check_task2_hourly]:
     check()
     print("ok ", check.__name__)
 print("data OK")

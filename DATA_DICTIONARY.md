@@ -24,9 +24,17 @@ full period.
 | File | Content |
 |---|---|
 | `data/hanoi_3h.csv` | Modelling table: index `time_utc` + the 17 columns in section 2 |
+| `data/hanoi_1h.csv` | Hourly version (added 26/11/2026, for the hourly Task 1 rework): 37,200 rows, 2022-08-04 00:00 → 2026-10-31 23:00 UTC, same 17 columns, values exactly as the API returns them; `precipitation` is the sum over the preceding **1** hour. Rebuild with `python download_data.py --from-raw`. Split (`data.SPLITS_1H`, Hanoi dates, the other repo's split): train → 12/2024, val 01–06/2025, test 07–12/2025, extra test 01–10/2026 |
 | `data/raw/cams_hourly.csv` | Air-quality variables, hourly, exactly as returned by the API |
 | `data/raw/era5_hourly.csv` | Weather variables, hourly, exactly as returned (starts one day earlier so the first precipitation sum is complete) |
 | `data/meta.json` | `downloaded_at`, requested point, request URLs, returned grid cells, units, attribution |
+
+**Same data as the other repo (checked 26/11/2026).** Against `hanoi_hourly_2022_2026_v2.csv` of
+github.com/haminh109/hanoi-pm25-and-digit-string-recognition (commit 79d2e59), over 37,193 common hours:
+all 8 CAMS columns and temperature, dew point, cloud, precipitation, wind speed/direction and radiation
+are identical. `surface_pressure` is 0.57 hPa lower on average (max 0.7) and `relative_humidity_2m`
+differs by 1 % in 0.4 % of hours: their weather request fixes `elevation=19`, ours lets the API use the
+elevation of 21.03° N, 105.85° E.
 
 ## 2. Columns of `data/hanoi_3h.csv`
 
@@ -120,10 +128,15 @@ Candidate inputs: 8 pollution + 9 weather (with u, v replacing speed and directi
    is weak (see the EDA).
 2. The air-quality and weather cells differ: 105.9° E vs 105.75° E.
 3. Open-Meteo's docs table lists CAMS Global as "3-Hourly", but the API returns hourly values.
-   Evidence that they are genuine CAMS output, not interpolation: Open-Meteo's source code treats `cams_global` as hourly (`dtSeconds = 3600` in `Sources/App/Cams/CamsDomain.swift`; the downloader fetches every forecast hour 0–120 from ECMWF's `CAMS_GLOBAL` feed), and only 4–6 % of off-stamp hours match a linear fill in every year 2022–2026. The docs table
-   looks outdated (unverified for how 2022 data were first stored). We still keep only the 3-hour
-   stamps, as the proposal does; they are a subset of real data, so this is valid but no longer
-   needed to avoid leakage.
+   **Corrected 30/11/2026:** this holds for PM2.5, PM10, AOD and UV only. Open-Meteo downloads the
+   model-level variables CO, NO2, SO2, O3 and dust every 3 h and fills the hours between with a 4-point
+   Hermite (Catmull-Rom) curve (open-meteo/open-meteo @ 7e8b503: `Sources/App/Cams/CamsDownload.swift:145-146`
+   "multi level variables are only 3 hour"; `CamsDomain.swift:164-169` `.hermite`; `Helper/Interpolation.swift:155-164`).
+   In `hanoi_1h.csv`, NO2, SO2 and CO at 04/05/16/17 UTC equal that curve on 100 % of days from 2024 (CO at every
+   off-3h hour from 2024-11-13), so those values use source values up to 5 h later. Ozone is not interpolated in
+   the file (unexplained). Check: `python tools/check_interpolation.py`. Hourly models drop these inputs
+   (`data.INTERPOLATED`). The earlier D2 check (26/11) only tested a *linear* fill and missed this.
+   The 3 h file keeps only the 3-hour stamps, which are real source values, so it is not affected.
 4. `shortwave_radiation` at a stamp is the mean over the **1 hour** before it, not the 3 hours. A 3 h
    mean would match how precipitation is handled; this is optional and not done.
 5. Validation and test PM2.5 levels are higher than train (mean 53.5 / 48.7 vs 41.6 µg/m³).

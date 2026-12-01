@@ -2,7 +2,7 @@
 
 Each baseline maps a Windows object to predictions in µg/m³, shape (N, H):
   persistence(w)        PM2.5(t + h) = PM2.5(t)
-  same_time_yesterday(w) PM2.5(t + h) = PM2.5(t + h − 8)
+  same_time_yesterday(w) PM2.5(t + h) = PM2.5(t + h − 1 day)  (8 steps at 3 h, 24 at 1 h)
   LinearBaseline        least squares on the flattened window (L × F numbers) → normalized log target.
                         One output column per horizon = one independent linear model per step
                         (least squares fits each output column separately). Smearing-corrected
@@ -44,7 +44,7 @@ class LinearBaseline:
 
 def score(task: str, model: str, split: str, w: Windows, pred: np.ndarray) -> list[dict]:
     """One row per horizon step, plus a pooled row when there is more than one step."""
-    rows = [{"task": task, "model": model, "split": split, "step": f"t+{h} ({3 * h} h)", **m}
+    rows = [{"task": task, "model": model, "split": split, "step": f"t+{h} ({w.step_hours * h} h)", **m}
             for h, m in zip(w.horizons, per_step_metrics(w.y_ugm3, pred))]
     if len(w.horizons) > 1:
         rows.append({"task": task, "model": model, "split": split, "step": "pooled",
