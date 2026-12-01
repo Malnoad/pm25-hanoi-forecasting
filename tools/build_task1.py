@@ -1,4 +1,5 @@
-"""Generate and execute 02_task1.ipynb (Task 1 results, attention, error analysis).
+"""Generate and execute A1_task1_3h.ipynb: the appendix with Task 1 at 3-hour steps (6 h ahead; superseded by
+the hourly pipeline on 01/12/2026, kept as an appendix). Results, attention, error analysis.
 
 Run from the repo root after the E2, E2c, E1 and E3 jobs + `python exp_task1.py collect`:
     python tools/build_task1.py
@@ -206,5 +207,5 @@ if FINDINGS_FILE.exists():
 
 nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}})
 NotebookClient(nb, timeout=1800, kernel_name="python3", resources={"metadata": {"path": str(ROOT)}}).execute()
-nbf.write(nb, ROOT / "02_task1.ipynb")
-print("wrote", ROOT / "02_task1.ipynb")
+nbf.write(nb, ROOT / "A1_task1_3h.ipynb")
+print("wrote", ROOT / "A1_task1_3h.ipynb")

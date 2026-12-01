@@ -7,10 +7,14 @@
   python exp_task1.py run <job>        # run one job → results/task1/<step>/<job>.csv
   python exp_task1.py collect          # merge per-job CSVs → results/task1_e2.csv, _e1.csv, _e3.csv
 
-Hourly rework (26/11/2026): put `--grid 1h` first, e.g. `python exp_task1.py --grid 1h jobs e2`.
-Same steps on the hourly grid (t + 2 h, the other repo's split, also scored on 01–10/2026);
-files go to results/task1_1h/ and results/task1_1h_e*.csv. E2 is reduced to lookback 24/48 h ×
-64/128 units × 1 layer, top 2 re-run with 3 seeds; E3 runs on the main model (+ linear) only.
+Hourly grid = the design screening for Task 2 (01/12/2026; put `--grid 1h` first, e.g.
+`python exp_task1.py --grid 1h jobs e3`): a one-output model at t + 2 h on the hourly split (train 08/2022–12/2024 /
+val 01–06/2025 / test 07–12/2025 / extra 01–10/2026), files in results/task1_1h/ and results/task1_1h_e*.csv.
+Task 2 inherits its picks (`hourly_choice`). The 3 h grid is the original Task 1, kept as an appendix. Order:
+  e3       input set: GRU+Att with the start config (24 h, 64 units, 1 layer) on data.INPUT_SETS_1H
+           (14 / 18 / 45, interpolated gases removed), 3 seeds, + linear; best 3-seed mean val NSE
+  e2, e2c  window 24/48 h × 64/128 units × 1 layer, GRU+Att on the chosen set, seed 0; top 2 re-run with seeds 1, 2
+  e1       3 baselines + 6 variants with the chosen set and config, 3 seeds
 
 Parallel example (9 at a time, 2 threads each):
   python exp_task1.py jobs e2 | xargs -P 9 -I{} python exp_task1.py run {}
@@ -31,8 +35,8 @@ from pathlib import Path
 import pandas as pd
 
 from baselines import LinearBaseline, persistence, same_time_yesterday, score
-from data import FEATURES, FEATURES_ALL, WEATHER, load_dataset
-from models_task1 import ATTENTION_MODELS, VARIANTS, build_attention, build_lstm_attention
+from data import FEATURES, FEATURES_ALL, INPUT_SETS_1H, WEATHER, load_dataset
+from models_task1 import ATTENTION_MODELS, VARIANTS, build_attention
 from train import RESULTS, run_seeds, summarize
 
 TASK, HORIZONS, SEEDS = "task1", (2,), (0, 1, 2)
@@ -41,7 +45,7 @@ SETUPS = {
     "3h": {"prefix": "task1", "e2": ((8, 16, 24), (32, 64, 128), (1, 2)), "top_k": 3,
            "splits": ("val", "test")},
     "1h": {"prefix": "task1_1h", "e2": ((24, 48), (64, 128), (1,)), "top_k": 2,
-           "splits": ("val", "test", "test2026")},
+           "splits": ("val", "test", "test2026"), "start": {"lookback": 24, "units": 64, "layers": 1}},
 }
 GRID = "3h"  # set by `--grid` on the command line
 
@@ -64,6 +68,33 @@ FEATURE_SETS = {
     "all23": ("all 23 (proposal)", FEATURES_ALL),
     "noweather": (f"21 minus weather ({len(_NO_WEATHER)})", _NO_WEATHER),
 }
+
+
+def feature_sets() -> dict:
+    """Input sets compared in E3: the hourly sets shared with Task 2, or the 3 h sets above."""
+    return INPUT_SETS_1H if GRID == "1h" else FEATURE_SETS
+
+
+def chosen_set() -> str:
+    """Key of the input set used by E2/E1. Hourly: best 3-seed mean val NSE of GRU+Att in E3 (S9).
+    3 h: data.FEATURES, fixed on 25/11/2026 before E3."""
+    if GRID != "1h":
+        return "default21"
+    e3 = pd.read_csv(table_path("e3"))
+    val = e3[(e3.split == "val") & (e3.model == "gru_attention")]
+    assert val.config.nunique() == len(INPUT_SETS_1H) and val.groupby("config").seed.nunique().eq(len(SEEDS)).all(),         "E3 incomplete: run the e3 jobs first"
+    best = val.groupby("config").NSE.mean().idxmax()
+    return next(k for k, (label, _) in INPUT_SETS_1H.items() if label == best)
+
+
+def hourly_choice() -> dict:
+    """Hourly Task 1 picks that Task 2 inherits: input-set key, lookback, units, layers."""
+    global GRID
+    old, GRID = GRID, "1h"
+    try:
+        return {"set": chosen_set(), **chosen_config()}
+    finally:
+        GRID = old
 
 
 def e2_val() -> pd.DataFrame:
@@ -118,6 +149,8 @@ def jobs(step: str) -> list[str]:
         return [f"e2c_L{L}_u{u}_l{n}" for L, u, n in top_configs()]
     if step == "e3g":  # E3 repeated on the main model (best attention variant on E1 val)
         return [f"e3g_{k}" for k in FEATURE_SETS]
+    if step == "e3":  # hourly: the first step
+        return [f"e3_{k}" for k in feature_sets()]
     e1 = ["e1_baselines"] + [f"e1_{v}" for v in VARIANTS]
     return e1 if step == "e1" else e1 + [f"e3_{k}" for k in FEATURE_SETS]
 
@@ -126,15 +159,17 @@ def run(job: str) -> pd.DataFrame:
     step, rest = job.split("_", 1)
     if step in ("e2", "e2c"):
         L, u, n = (int(p[1:]) for p in rest.split("_"))
-        ds = load_dataset(lookback=L, horizons=HORIZONS, grid=GRID)
-        t = run_seeds("lstm_attention", build_lstm_attention(u, n, ds["train"].X.shape[1:]), ds, TASK,
+        ds = load_dataset(lookback=L, horizons=HORIZONS, features=feature_sets()[chosen_set()][1], grid=GRID)
+        kind = "gru" if GRID == "1h" else "lstm"  # hourly tunes the encoder family Task 2 inherits
+        t = run_seeds(f"{kind}_attention", build_attention(kind, u, n, ds["train"].X.shape[1:]), ds, TASK,
                       seeds=(0,) if step == "e2" else (1, 2), config=f"L={L} units={u} layers={n}",
                       splits=("val",))
         t[["lookback", "units", "layers"]] = L, u, n
     elif step == "e1":
         c = chosen_config()
-        ds = load_dataset(lookback=c["lookback"], horizons=HORIZONS, grid=GRID)
-        cfg = f"L={c['lookback']} units={c['units']} layers={c['layers']} F={len(FEATURES)}"
+        feats = feature_sets()[chosen_set()][1]
+        ds = load_dataset(lookback=c["lookback"], horizons=HORIZONS, features=feats, grid=GRID)
+        cfg = f"L={c['lookback']} units={c['units']} layers={c['layers']} F={len(feats)}"
         shape = ds["train"].X.shape[1:]
         if rest == "baselines":
             t = baseline_rows(ds, cfg)
@@ -143,10 +178,10 @@ def run(job: str) -> pd.DataFrame:
                 if rest in ATTENTION_MODELS else VARIANTS[rest](c["units"], shape)
             t = run_seeds(rest, build, ds, TASK, SEEDS, config=cfg, splits=setup()["splits"])
     elif step in ("e3", "e3g"):
-        c = chosen_config()
-        label, feats = FEATURE_SETS[rest]
+        c = setup()["start"] if GRID == "1h" else chosen_config()
+        label, feats = feature_sets()[rest]
         ds = load_dataset(lookback=c["lookback"], horizons=HORIZONS, features=feats, grid=GRID)
-        kind = "lstm" if step == "e3" else main_model().split("_")[0]
+        kind = "gru" if GRID == "1h" else "lstm" if step == "e3" else main_model().split("_")[0]
         build = build_attention(kind, c["units"], c["layers"], ds["train"].X.shape[1:])
         t = run_seeds(f"{kind}_attention", build, ds, TASK, SEEDS, config=label, splits=setup()["splits"])
         if step == "e3" or GRID == "1h":  # hourly runs E3 on the main model only, so linear goes there
@@ -186,6 +221,8 @@ if __name__ == "__main__":
         raise SystemExit(f"unknown command {cmd!r}; use jobs | run | collect")
     if cmd == "collect":
         collect()
+        if GRID == "1h" and table_path("e3").exists():
+            print("chosen input set:", chosen_set())
         if table_path("e2").exists():
             print("chosen:", chosen_config())
         for step in ("e1", "e3"):

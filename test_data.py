@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from data import (FEATURES, FEATURES_EVERY, GRIDS, SPLITS, STEP, TARGET, Stats, add_features, calendar_features, clean, fit_stats,
+from data import (CAMS_FAULT, FEATURES, FEATURES_EVERY, GRIDS, SPLITS, STEP, TARGET, Stats, add_features, calendar_features, clean, fit_stats,
                   load_dataset, load_raw, make_windows, normalize, smearing_factor, to_ugm3)
 
 raw = load_raw()
@@ -99,7 +99,7 @@ def check_gap_filling():
 
 def check_inverse_and_wind():
     """S8: to_ugm3 inverts the target transform. Wind vector uses the 'from' convention."""
-    assert np.allclose(to_ugm3(norm[TARGET].to_numpy(), stats), df[TARGET].to_numpy(), rtol=1e-6)
+    assert np.allclose(to_ugm3(norm[TARGET].to_numpy(), stats), df[TARGET].to_numpy(), rtol=1e-6, equal_nan=True)
     probe = df.iloc[:2].copy()
     probe["wind_speed_10m"] = 10.0
     probe["wind_direction_10m"] = [360.0, 90.0]  # from north, from east
@@ -124,7 +124,7 @@ def check_hourly_grid():
     g = GRIDS["1h"]
     d1 = clean(load_raw(g.path), g)
     same = [c for c in raw.columns if c != "precipitation"]  # 3 h precipitation is a 3-hour sum
-    pd.testing.assert_frame_equal(d1.loc[raw.index, same], raw[same], check_dtype=False)  # values identical
+    pd.testing.assert_frame_equal(d1.loc[df.index, same], df[same], check_dtype=False)  # values identical
     ds = load_dataset(lookback=48, horizons=(2,), grid="1h")
     hanoi = lambda s: utc(s) - pd.Timedelta(hours=7)
     w = ds["test"]
@@ -154,9 +154,25 @@ def check_task2_hourly():
     assert w.origin.equals(load_dataset(lookback=24, horizons=(1, 2, 3, 4, 5), grid="1h")["test"].origin)
 
 
+def check_cams_fault():
+    """The 60 faulty CAMS hours (data.CAMS_FAULT) are blank on both grids, PM2.5 is ≥ 3 µg/m³ at every other hour,
+    and no hourly Task 2 window uses them as input, target or day lag, while its neighbours just outside remain."""
+    a, b = CAMS_FAULT
+    g = GRIDS["1h"]
+    raw1 = load_raw(g.path)
+    assert len(raw1.loc[a:b]) == 60 and (raw1.loc[a:b, TARGET] < 3).all()  # the fault as downloaded
+    d1 = clean(raw1, g)
+    assert d1.loc[a:b].isna().all().all() and df.loc[a:b].isna().all().all()
+    assert (d1[TARGET].dropna() >= 3).all()
+    o = load_dataset(lookback=24, horizons=(1, 2, 3, 4, 5), grid="1h")["train"].origin
+    h = pd.Timedelta(hours=1)
+    assert not ((o >= a - 5 * h) & (o <= b + 23 * h)).any()  # targets reach back 5 h, inputs and lag 23 h
+    assert (a - 6 * h) in o and (b + 24 * h) in o
+
+
 for check in [check_proposal_example, check_no_future_leak, check_stats_from_train_only, check_time_split,
               check_decoder_inputs_are_calendar_only, check_lag_rule, check_gap_filling, check_inverse_and_wind,
-              check_stats_round_trip, check_hourly_grid, check_task2_hourly]:
+              check_stats_round_trip, check_hourly_grid, check_task2_hourly, check_cams_fault]:
     check()
     print("ok ", check.__name__)
 print("data OK")

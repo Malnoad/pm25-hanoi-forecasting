@@ -140,3 +140,10 @@ Candidate inputs: 8 pollution + 9 weather (with u, v replacing speed and directi
 4. `shortwave_radiation` at a stamp is the mean over the **1 hour** before it, not the 3 hours. A 3 h
    mean would match how precipitation is handled; this is optional and not done.
 5. Validation and test PM2.5 levels are higher than train (mean 53.5 / 48.7 vs 41.6 µg/m³).
+6. **CAMS fault, 13–16/12/2022 (found 01/12/2026).** From 12 UTC 13/12 to 23 UTC 15/12/2022 (19:00 13/12 –
+   06:00 16/12 Hanoi, five whole 12-hour CAMS runs) every CAMS variable collapses: PM2.5 0.3–2 µg/m³, NO2 = 0,
+   AOD 0.04, while ERA5 stays normal. PM2.5 is below 3 µg/m³ at no other hour, and the group's file has the same
+   60 hours. The CSVs keep the values as downloaded; `data.clean` blanks the rows (`data.CAMS_FAULT`), so every
+   window touching them is dropped. Check: `test_data.check_cams_fault`.
+7. **CAMS product change, 12/11/2024 12 UTC.** The PM2.5/PM10 ratio jumps from 0.690 to 0.998 at the first run
+   of CAMS cycle 49r1, which revised the aerosol diagnostics. Not corrected; reported as a limitation.

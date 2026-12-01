@@ -13,6 +13,8 @@ Encoder–decoder (chapter 8) with GRU cells, optionally with additive (Bahdanau
 Teacher forcing: in training the previous PM2.5 fed to step k is the true value; with training=False
 (validation loss, prediction) it is the model's own previous output. Keras computes val_loss with
 training=False, so early stopping watches the free-running error.
+Scheduled sampling (sampling=True, E5, Bengio et al. 2015): in training each step instead receives the model's
+own previous output (gradient stopped) with probability p, which SamplingSchedule raises from 0 to 1.
 
     inputs = task2_inputs(ds["train"])                       # dict, see below
     build = build_seq2seq(units=64, attention=True)          # zero-argument builder for train.fit
@@ -34,10 +36,13 @@ def task2_inputs(w: Windows) -> dict:
 
 class Seq2Seq(keras.Model):
     def __init__(self, units: int = 64, horizons: int = 5, attention: bool = True, change: str | None = None,
-                 dropout: float = 0.2, **kw):
+                 dropout: float = 0.2, sampling: bool = False, **kw):
         super().__init__(**kw)
         assert change in (None, "origin", "previous")
-        self.horizons, self.use_attention, self.change = horizons, attention, change
+        self.horizons, self.use_attention, self.change, self.sampling = horizons, attention, change, sampling
+        if sampling:  # probability of feeding the own output in training, set by SamplingSchedule
+            self.ss_p = keras.Variable(0.0, trainable=False, name="ss_p")
+            self.ss_seed = keras.random.SeedGenerator(0)
         self.encoder = layers.GRU(units, return_sequences=True, return_state=True, name="encoder")
         self.decoder = layers.GRUCell(units, name="decoder")
         if attention:  # bias-free projections, as in models_task1.build_attention
@@ -68,7 +73,13 @@ class Seq2Seq(keras.Model):
             elif self.change == "previous":
                 y_k = y_k + prev
             outputs.append(y_k)
-            prev = inputs["y_teacher"][:, k:k + 1] if training else y_k   # teacher forcing only in training
+            if not training:
+                prev = y_k
+            elif self.sampling:  # scheduled sampling: own output (no gradient) with probability ss_p
+                own = keras.random.uniform(ops.shape(y_k), seed=self.ss_seed) < self.ss_p
+                prev = ops.where(own, ops.stop_gradient(y_k), inputs["y_teacher"][:, k:k + 1])
+            else:
+                prev = inputs["y_teacher"][:, k:k + 1]   # teacher forcing only in training
         y = ops.concatenate(outputs, axis=-1)                  # (N, H)
         return (y, ops.stack(alphas, axis=1)) if return_attention else y
 
@@ -76,11 +87,22 @@ class Seq2Seq(keras.Model):
 CHANGE_SUFFIX = {None: "", "origin": "_change", "previous": "_step"}
 
 
+class SamplingSchedule(keras.callbacks.Callback):
+    """Scheduled sampling curriculum: p(own output) rises linearly from 0 (epoch 0) to 1 at epoch `ramp`."""
+
+    def __init__(self, ramp: int = 20):
+        super().__init__()
+        self.ramp = ramp
+
+    def on_epoch_begin(self, epoch, logs=None):
+        self.model.ss_p.assign(min(1.0, epoch / self.ramp))
+
+
 def build_seq2seq(units: int = 64, attention: bool = True, change: str | None = None, horizons: int = 5,
-                  dropout: float = 0.2):
-    """Zero-argument builder (train.fit expects one). Names: s2s_gru[_att][_change|_step]."""
-    name = "s2s_gru" + ("_att" if attention else "") + CHANGE_SUFFIX[change]
-    return lambda: Seq2Seq(units, horizons, attention, change, dropout, name=name)
+                  dropout: float = 0.2, sampling: bool = False):
+    """Zero-argument builder (train.fit expects one). Names: s2s_gru[_att][_change|_step][_ss]."""
+    name = "s2s_gru" + ("_att" if attention else "") + CHANGE_SUFFIX[change] + ("_ss" if sampling else "")
+    return lambda: Seq2Seq(units, horizons, attention, change, dropout, sampling, name=name)
 
 
 def attention_weights(model: Seq2Seq, inputs: dict, batch: int = 1024) -> np.ndarray:
@@ -98,8 +120,9 @@ if __name__ == "__main__":
     inp = {"X": rng.normal(size=(N, L, F)).astype("float32"),
            "time_future": rng.normal(size=(N, 5, 6)).astype("float32"),
            "pm_now": rng.normal(size=(N, 1)).astype("float32"), "y_teacher": rng.normal(size=(N, 5)).astype("float32")}
-    for att, change in [(False, None), (True, None), (True, "origin"), (True, "previous")]:
-        m = build_seq2seq(16, att, change)()
+    for att, change, ss in [(False, None, False), (True, None, False), (True, "origin", False),
+                            (True, "previous", False), (True, None, True)]:
+        m = build_seq2seq(16, att, change, sampling=ss)()
         y = np.asarray(m(inp, training=False))
         assert y.shape == (N, 5)
         other = {**inp, "y_teacher": np.zeros_like(inp["y_teacher"])}

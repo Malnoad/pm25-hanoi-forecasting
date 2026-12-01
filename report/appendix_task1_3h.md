@@ -1,5 +1,9 @@
 # Báo cáo – các mục của Task 1 (bản nháp)
 
+> **Appendix, superseded 01/12/2026.** Task 1 at 3-hour steps (6 h ahead), the first version of this
+> project. The main pipeline is hourly; the final Task 2 report is `report/task2_report.md`. Numbers here were
+> produced before the interpolated gases were removed and before the 13–16/12/2022 CAMS fault was blanked.
+
 > Bản nháp cho báo cáo cuối. Mọi con số lấy từ file trong repo (xem mục "Nguồn số liệu" ở cuối).
 > Kết quả E1–E3 đã điền (cập nhật 25/11/2026: 21 đặc trưng, mô hình chính GRU + Attention). Còn
 > trống: `{{TEN_P2}}`. Số viết theo kiểu Việt Nam: dấu chấm ngăn hàng nghìn, dấu phẩy thập phân.
@@ -327,7 +331,7 @@ Mọi bảng mô hình sâu ghi trung bình ± độ lệch chuẩn qua 3 seed. 
 ## Kết quả Task 1
 
 > Số lấy từ `results/task1_e2.csv`, `task1_e1.csv`, `task1_e3.csv` (tạo bởi `python exp_task1.py collect`)
-> và `02_task1.ipynb`. Mô hình sâu: trung bình ± độ lệch chuẩn qua 3 seed. Validation dùng cho dừng
+> và `A1_task1_3h.ipynb`. Mô hình sâu: trung bình ± độ lệch chuẩn qua 3 seed. Validation dùng cho dừng
 > sớm và cho mọi lựa chọn nên điểm validation hơi lạc quan; test là phép so sánh sạch.
 
 ### E2 – Dò siêu tham số (LSTM + Attention, validation, 23 đặc trưng)
@@ -500,7 +504,7 @@ có đích > 75 µg/m³ (n = 534); xanh: còn lại (n = 2.632).*
 | Siêu tham số huấn luyện (Adam 0,001, batch 64, 100 epoch, patience 10, 3 seed) | `train.py`, proposal mục 3.4 |
 | Lưới E2 (18 cấu hình), tiêu chí chọn, bộ đặc trưng E3 | `exp_task1.py`, proposal mục 3.4 và 6.4 |
 | Bảng E2, E1, E3 | `results/task1_e2.csv`, `task1_e1.csv`, `task1_e3.csv` (`python exp_task1.py collect`) |
-| Hình Task 1, attention, phân tích sai số, MAE/bias seed 0 | `02_task1.ipynb` (tạo bởi `python tools/build_task1.py`), `figures/task1/`, `tools/task1_findings.md` |
+| Hình Task 1, attention, phân tích sai số, MAE/bias seed 0 | `A1_task1_3h.ipynb` (tạo bởi `python tools/build_task1.py`), `figures/task1/`, `tools/task1_findings.md` |
 | Hệ số smearing của hồi quy tuyến tính trên 21 đặc trưng (1,054), số cửa sổ | `baselines.LinearBaseline`, `data.load_dataset` (chạy ngày 25/11/2026) |
 | Phiên bản thư viện | `requirements.txt` (ghi chú phiên bản đã kiểm tra) |
 | Số tham số attention (+64, +2.048, 9.313) | `PLAN.md` nhật ký 24/11, `models_task1.py` |

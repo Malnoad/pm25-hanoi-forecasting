@@ -76,6 +76,14 @@ def without_interpolated(features: list[str]) -> list[str]:
     """`features` minus the interpolated CAMS gases (and dust) above."""
     return [f for f in features if f not in INTERPOLATED]
 
+
+# Hourly input sets shared by Task 1 and Task 2 (01/12/2026: Task 1 picks one on val in its E3, Task 2 inherits
+# it). Each drops INTERPOLATED: the group's 15 → 14, our 3 h Task 1 set 21 → 18, the whole pool 49 → 45.
+_F14, _F18, _FALL = (without_interpolated(f) for f in (FEATURES_15, FEATURES, FEATURES_EVERY))
+INPUT_SETS_1H = {"f14": (f"{len(_F14)} (group Task 1 set without NO2)", _F14),
+                 "f18": (f"{len(_F18)} (our 3 h Task 1 set without CO, NO2, SO2)", _F18),
+                 "fall": (f"all {len(_FALL)}", _FALL)}
+
 # split by forecast origin t (UTC). A window's targets must stay inside its origin's split.
 SPLITS = {
     "train": (pd.Timestamp("2022-08-01", tz="UTC"), pd.Timestamp("2024-12-31 21:00", tz="UTC")),
@@ -119,6 +127,11 @@ class Grid:
 GRIDS = {"3h": Grid("3h", DATA / "hanoi_3h.csv", 3, SPLITS),
          "1h": Grid("1h", DATA / "hanoi_1h.csv", 1, SPLITS_1H)}
 MAX_FFILL_STEPS = 2  # proposal 3.1: gaps of ≤ 2 steps filled with the previous value
+# CAMS fault (found 01/12/2026): from 12 UTC 13/12/2022 to 23 UTC 15/12/2022 (19:00 13/12 – 06:00 16/12 Hanoi,
+# five whole 12-hour CAMS runs) every CAMS variable collapses (PM2.5 0.3–2 µg/m³, NO2 = 0, AOD 0.04) while ERA5
+# stays normal. PM2.5 is below 3 µg/m³ at no other hour; the group's file has the same 60 hours. `clean` blanks
+# these rows, so every window touching them is dropped (hourly train: Task 1 −85, Task 2 −88 of ~21,100).
+CAMS_FAULT = (pd.Timestamp("2022-12-13 12:00", tz="UTC"), pd.Timestamp("2022-12-15 23:00", tz="UTC"))
 
 PHYSICAL_RANGE = {"relative_humidity_2m": (0, 100), "cloud_cover": (0, 100), "wind_direction_10m": (0, 360)}
 NON_NEGATIVE = POLLUTION + ["precipitation", "shortwave_radiation", "rain", "wind_speed_10m", "wind_speed_100m",
@@ -134,7 +147,8 @@ def load_raw(path: Path = DATA / "hanoi_3h.csv") -> pd.DataFrame:
 
 
 def clean(raw: pd.DataFrame, grid: Grid = GRIDS["3h"]) -> pd.DataFrame:
-    """Put rows on the regular grid; forward-fill gaps of ≤ 2 steps; longer gaps stay fully NaN (S6, S7).
+    """Put rows on the regular grid; forward-fill gaps of ≤ 2 steps; longer gaps stay fully NaN (S6, S7);
+    blank the CAMS_FAULT hours.
 
     Windows touching a remaining NaN are dropped later by make_windows.
     """
@@ -150,6 +164,7 @@ def clean(raw: pd.DataFrame, grid: Grid = GRIDS["3h"]) -> pd.DataFrame:
         gap_len = na.groupby((~na).cumsum()).transform("sum")
         filled.loc[na & (gap_len > MAX_FFILL_STEPS), c] = np.nan
     df = filled
+    df.loc[CAMS_FAULT[0]:CAMS_FAULT[1]] = np.nan  # whole rows, after filling so nothing is carried into them
 
     for c in (c for c in NON_NEGATIVE if c in df.columns):  # extras exist in the hourly file only
         assert (df[c].dropna() >= 0).all(), f"negative values in {c}"

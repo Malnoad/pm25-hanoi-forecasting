@@ -1,14 +1,17 @@
 # Work plan: Task 1 + Task 2 (PM2.5 Hanoi)
 
-Scope (updated 29/11/2026): **hourly** steps, as in the group's updated proposal and the requirements'
-example. Task 1 = PM2.5 2 h ahead: the mate's report (group repo) is complete; our 3 h work (t+2 = 6 h,
-sections T1) and hourly rerun are supporting evidence. Task 2 = PM2.5 1–5 h ahead (section T2).
+Scope (updated 01/12/2026): **hourly** steps for both tasks, one dataset and one rule set (the requirements:
+Task 2 uses Task 1's dataset). Task 1 = PM2.5 2 h ahead, rebuilt by Lam on the hourly pipeline (the mate
+agreed); it picks the input set, window and units on validation, and Task 2 (PM2.5 1–5 h ahead) inherits
+them. The mate's hourly model and our 3 h Task 1 (t+2 = 6 h, sections T1) are superseded; the 3 h work
+stays as a short appendix.
 Original 3 h scope: `Proposal_PM2.5_Ha_Noi_va_chuoi_so_viet_tay.pdf`, sections 2.1, 3, 4, 6, 7.
 Task 3 is done by the other pair.
 
 People:
-- **Lam**: data, baselines, Task 1 (3 h, done), Task 2 (from 29/11) and demo tab 1 (items D, B, T1, T2, G)
-- **mate**: Task 1 hourly (done, own report)
+- **Lam**: data, baselines, Task 1 (hourly, from 01/12; 3 h version done), Task 2 (from 29/11) and demo
+  tab 1 (items D, B, T1, T2, G)
+- **mate**: Task 1 hourly (own repo, superseded 01/12 by Lam's rebuild; agreed)
 - Both: admin, final runs, report, slides (items A, R)
 
 Weeks count from the teacher's approval of the proposal (7 weeks in total, section 7).
@@ -182,10 +185,14 @@ summarize(table) -> mean ± std;  train_smearing(model, ds, inputs_fn);  predict
 | 30/11 | **Task 2 re-run without interpolated gases** (3 seeds, pooled NSE): inputs val 14 → 0.840, 18 → 0.835, 45 → 0.843 → **45 chosen** (gap to 14 below seed spread; 14 better on test/2026: 0.815/0.798 vs 0.805/0.788, reported as sensitivity). Main = Seq2Seq GRU + Att: test 0.805 ± 0.002 / RMSE 14.18, 2026 0.788 ± 0.008 / 13.82; linear-45 0.798 / 0.770. Gain vs linear +0.007 / +0.019 (3 seeds), seed-0 bootstrap CIs include 0; significant at t+2, t+3 | `results/task2_e4.csv`, scratch `agents/clean/` |
 | 30/11 | **NO2 effect on hourly Task 1 (t+2 h)**, our GRU+Att (24 h, 64 units) and linear, group's 15 inputs vs 14 without NO2, 3 seeds. GRU+Att NSE with / without: val 0.913 / 0.917, test 0.889 / 0.888, 2026 0.879 / 0.877; linear test 0.887 / 0.884. At origins 11–15 h and 23–03 h Hanoi (windows holding a future-based NO2 value) no gain from NO2 (GRU+Att test 0.934 / 0.939). Effect within seed noise; the mate's numbers are probably barely affected (their model not re-run) | scratch `task1_no2_check.py` / `.csv` |
 | 30/11 | **Decided by the lead (Lam: "you can decide for me").** Task 1 in the group report: the mate's hourly 2 h model as the main Task 1 (requirements: 2 steps ahead, same dataset as Task 2, which is hourly), our 3 h / 6 h work as an extension, on condition that the mate re-runs without NO2. Report language: English, as in the template; Vietnamese drafts translated once results are final. Part 1 (theory): lead drafts it from the course material for Lam to review. Deadline: not decidable, still to be confirmed with the teacher | — |
+| 01/12 | **CAMS fault 13–16/12/2022.** From 12 UTC 13/12 to 23 UTC 15/12/2022 (19:00 13/12 – 06:00 16/12 Hanoi, five whole CAMS runs) every CAMS variable collapses (PM2.5 0.3–2, NO2 0, AOD 0.04); ERA5 normal; PM2.5 < 3 at no other hour; same 60 h in the group's file. Blanked in `data.clean` (`CAMS_FAULT`), windows touching it dropped (hourly train: Task 1 −85, Task 2 −88 of ~21,100); train std of log PM2.5 0.562 → 0.541. Mate measured ≈ +0.4 test RMSE from it with linear regression (not checked here) | `test_data.check_cams_fault` |
+| 01/12 | **Lam: rebuild Task 1 hourly to align with Task 2 (mate agreed); "Task 1 picks, Task 2 inherits"; old Task 1 versions replaced, 3 h as short appendix.** Hourly Task 1 order: E3 input set (14 / 18 / 45, `data.INPUT_SETS_1H`, GRU+Att at 24 h / 64 / 1 layer, 3 seeds) → E2/E2c window 24/48 × units 64/128 (GRU+Att) → E1. Task 2 drops its own input-set step and runs E4 with Task 1's picks (`exp_task1.hourly_choice`). Supersedes the 30/11 lead decision on Task 1. Old hourly results moved to `results/archive_before_2026-12-01/` | `exp_task1.py`, `exp_task2.py` |
+| 01/12 | **Aligned re-run results.** Screening (val NSE, GRU+Att t+2, 3 seeds): inputs 14 → 0.911, **18 → 0.920**, 45 → 0.898; window/units 24 h/64 0.9195 vs **24 h/128 0.9198** (tie, rule picks 128), 48 h worse. Task 2 E4 (pooled, 3 seeds): Seq2Seq GRU+Att val 0.832 / test 0.806 / 2026 0.787 (main among encoder–decoders; vector model val 0.835 but test 0.788); linear-45 0.826 / 0.794 / 0.770. Blanking the CAMS fault moves linear test RMSE by −0.16…+0.05 only (mate's +0.4 not reproduced in our pipeline) | `results/task1_1h_e3/e2.csv`, `results/task2_e4.csv`, scratch `linear_fault_check.py` |
+| 01/12 | **Lam: focus on Task 2; bring useful ideas into it, then write the final Task 2 report.** E5 (3 seeds each): scheduled sampling (p 0 → 1 over 20 epochs) val 0.840 (kept), peak weights √PM val 0.828 (dropped), 3-run averages. **Final = scheduled sampling, 3 runs averaged:** val 0.846 / test 0.808 (RMSE 14.06) / 2026 0.795 (13.61). vs linear-45: +0.015 [0.001, 0.028] test, +0.025 [0.015, 0.036] 2026 (day blocks). Scheduled sampling cuts error amplification 1.5–1.7× → ~1.0× but adds nothing on test/2026 vs the averaged base (−0.002 / 0.000); attention near uniform, uniform weights score the same. Report: `report/task2_report.md` (English) | `results/task2_e5.csv`, scratch `agents/final/` |
 
 ## Open questions
 
-- Tell the mate: their hourly Task 1 uses NO2, which is partly interpolated from future values (Lam sends the note; measured effect on our pipeline is within seed noise, see the decision log).
+- The group's 1 h proposal (26/11, Hồng Minh) no longer matches: it describes the mate's Task 1 (2 × 128 GRU+Att learning the change, 8-run average, retrain on train + val), says the hourly CAMS values are not interpolated, keeps NO2, and gives Task 2 a different design. Update it if the group submits that version (owner of its source: unknown).
 - Deadline and defence date: unknown (the template still says December 2025). Ask the teacher.
 
 - A1 answers from the teacher (data source, 3 h step, t+1 vs t).

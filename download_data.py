@@ -12,8 +12,10 @@ Writes:
   data/meta.json             download date, request URLs, grid cells the API snapped to
 
 Why 3 hours: the proposal's choice (6 h / 15 h horizons, CAMS Global listed as "3-Hourly" in the
-Open-Meteo docs). Note: Open-Meteo's source code stores CAMS Global hourly, and the in-between hours
-are not interpolations, so they look like genuine model output (see DATA_DICTIONARY.md, caveat 3).
+Open-Meteo docs). Hourly values are genuine model output only for PM2.5, PM10, AOD and UV: Open-Meteo fills
+the in-between hours of CO, NO2, SO2, O3 and dust from 3-hourly values (DATA_DICTIONARY.md, caveat 3; the
+hourly models drop them). The CSVs keep every value as downloaded, including the 13–16/12/2022 CAMS fault
+(caveat 6), which data.clean blanks.
 Weather is taken at the same stamps; precipitation is summed over the 3 hours ending at each stamp
 (Open-Meteo precipitation at hour h is the sum over the preceding hour, so we sum h-2, h-1, h).
 """

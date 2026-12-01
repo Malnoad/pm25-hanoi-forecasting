@@ -30,8 +30,11 @@ def default_inputs(w: Windows):
 
 
 def fit(build_fn: Callable[[], keras.Model], ds: dict, seed: int,
-        inputs_fn: Callable = default_inputs, epochs: int = EPOCHS, verbose: int = 0):
-    """Train on ds["train"], early-stop on ds["val"] (never test, S9). Returns (model, history)."""
+        inputs_fn: Callable = default_inputs, epochs: int = EPOCHS, verbose: int = 0,
+        sample_weight: np.ndarray | None = None, callbacks: tuple = ()):
+    """Train on ds["train"], early-stop on ds["val"] (never test, S9). Returns (model, history).
+    sample_weight: one weight per train window (validation loss stays unweighted); callbacks: extra Keras
+    callbacks, e.g. models_task2.SamplingSchedule."""
     keras.utils.set_random_seed(seed)  # python, numpy and backend seeds
     model = build_fn()
     model.compile(optimizer=keras.optimizers.Adam(LR), loss="mse")
@@ -39,8 +42,9 @@ def fit(build_fn: Callable[[], keras.Model], ds: dict, seed: int,
         inputs_fn(ds["train"]), ds["train"].y,
         validation_data=(inputs_fn(ds["val"]), ds["val"].y),
         epochs=epochs, batch_size=BATCH, shuffle=True,  # shuffles windows inside train only
-        callbacks=[keras.callbacks.EarlyStopping(monitor="val_loss", patience=PATIENCE,
-                                                 restore_best_weights=True)],
+        sample_weight=sample_weight,
+        callbacks=[*callbacks, keras.callbacks.EarlyStopping(monitor="val_loss", patience=PATIENCE,
+                                                             restore_best_weights=True)],
         verbose=verbose,
     )
     return model, hist
@@ -63,12 +67,19 @@ def predict_ugm3(model: keras.Model, w: Windows, stats, inputs_fn: Callable = de
 
 def run_seeds(name: str, build_fn: Callable[[], keras.Model], ds: dict, task: str, seeds=(0, 1, 2),
               inputs_fn: Callable = default_inputs, config: str = "", splits=("val", "test"),
-              save_as: str | None = None) -> pd.DataFrame:
-    """Train once per seed; score val and test in µg/m³. Appends to results/<save_as>.csv if given."""
+              save_as: str | None = None, fit_kw: dict | None = None,
+              preds_to: Path | None = None) -> pd.DataFrame:
+    """Train once per seed; score val and test in µg/m³. Appends to results/<save_as>.csv if given.
+    fit_kw: extra arguments for `fit`. preds_to: also save each seed's normalized log predictions for train and
+    `splits` to <preds_to>_seed<k>.npz (used to average seeds afterwards)."""
     rows = []
     for seed in seeds:
-        model, hist = fit(build_fn, ds, seed, inputs_fn)
+        model, hist = fit(build_fn, ds, seed, inputs_fn, **(fit_kw or {}))
         smear = train_smearing(model, ds, inputs_fn)
+        if preds_to is not None:
+            preds_to.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(f"{preds_to}_seed{seed}.npz",
+                                **{s: predict_norm(model, ds[s], inputs_fn) for s in ("train", *splits)})
         for split in splits:
             pred = predict_ugm3(model, ds[split], ds["stats"], inputs_fn, smear)
             for r in score(task, name, split, ds[split], pred):
